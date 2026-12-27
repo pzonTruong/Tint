@@ -9,7 +9,7 @@ Download the package and SHA256SUMS from [Releases](https://github.com/pzonTruon
 
 ```sh
 sha256sum -c SHA256SUMS
-sudo pacman -U ./tint-gtk-0.1.0-1-any.pkg.tar.zst
+sudo pacman -U ./tint-gtk-0.1.1-1-any.pkg.tar.zst
 ```
 
 Open **Tint** from the app launcher or run `tint-gtk`. If you installed a local launcher via Arch-Btw, it may take precedence. Use `tint-gtk` to run the packaged version. Run `sudo pacman -R tint-gtk` to uninstall. Restore your settings first if desired.

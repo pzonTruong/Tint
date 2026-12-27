@@ -114,7 +114,7 @@ class Tint(Gtk.ApplicationWindow):
 
         self.view = Gtk.DropDown.new_from_strings(['Desktop', 'Sunrise login'])
         row('Live preview · simulation', self.view, button('Choose image…', self.choose))
-        self.picture = Gtk.DrawingArea(content_height=260)
+        self.picture = Gtk.DrawingArea(content_height=260, vexpand=True)
         self.picture.set_draw_func(preview.draw, self)
         box.append(self.picture)
         tabs = Gtk.Notebook()

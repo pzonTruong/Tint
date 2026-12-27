@@ -12,6 +12,13 @@ import preview
 
 
 class Tests(unittest.TestCase):
+    def test_viewport(self):
+        for width,height in [(1868,260),(1868,580),(600,280),(420,740)]:
+            x,y,zoom = preview.viewport(width,height)
+            self.assertAlmostEqual((width-2*x)/(height-2*y),16/9)
+            self.assertAlmostEqual(min(x,y),0)
+            self.assertGreater(zoom,0)
+
     def test_gui(self):
         app = tint.Gtk.Application(flags=tint.Gio.ApplicationFlags.NON_UNIQUE)
         app.register(None)
@@ -33,6 +40,15 @@ class Tests(unittest.TestCase):
                     image = cairo.ImageSurface(cairo.FORMAT_ARGB32,600,280)
                     preview.draw(None,cairo.Context(image),600,280,win)
                     images.append(bytes(image.get_data()))
+                    wide = cairo.ImageSurface(cairo.FORMAT_ARGB32,1868,280)
+                    preview.draw(None,cairo.Context(wide),1868,280,win)
+                    crop = cairo.ImageSurface(cairo.FORMAT_ARGB32,600,280)
+                    ctx = cairo.Context(crop)
+                    ctx.set_source_surface(wide,-634,0)
+                    ctx.paint()
+                    # Cairo antialiasing may vary slightly with surface origin.
+                    error = sum(abs(a-b) for a,b in zip(bytes(crop.get_data()),images[-1]))
+                    self.assertLess(error / len(images[-1]), 0.15)
                 self.assertNotEqual(*images)
                 win.run(False,True)
                 self.assertEqual(conf.read_text(),old)

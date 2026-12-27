@@ -1,5 +1,5 @@
 pkgname=tint-gtk
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc="Native GTK 4 appearance editor for Hyprland, Arch-Btw and Sunrise SDDM"
 arch=('any')
@@ -12,7 +12,7 @@ options=('!debug')
 check() {
     cd "$startdir"
     desktop-file-validate packaging/tint.desktop
-    python -B -m unittest test_tint.Tests.test_bar test_tint.Tests.test_palette test_tint.Tests.test_multi
+    python -B -m unittest test_tint.Tests.test_viewport test_tint.Tests.test_bar test_tint.Tests.test_palette test_tint.Tests.test_multi
 }
 
 package() {
