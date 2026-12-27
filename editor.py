@@ -1,8 +1,9 @@
 """Native controls for Waybar and popup styling."""
 import json
 from datetime import datetime
-from gi.repository import Gtk, Gdk, Pango
+from gi.repository import Gtk, Gdk, Pango, GLib
 import arch
+import preview
 import components as parts
 
 
@@ -84,50 +85,96 @@ class Editor:
         page = tab('Layout')
         if not self.initial:
             page.append(Gtk.Label(label='Install the Arch-Btw Waybar configuration to edit components.',wrap=True))
+        self.open_button = button('Edit layout…',self.open_layout)
+        self.open_button.set_sensitive(bool(self.initial))
+        row('Customize taskbar',win.bar,self.open_button)
+        self.summary = Gtk.Label(xalign=0,wrap=True,css_classes=['dim-label'])
+        self.summary.set_text('Install the Arch-Btw Waybar configuration to edit components.')
+        page.append(self.summary)
         self.key = None
         self.history = []
         self.lanes = {}
+        self.columns = {}
+        self.counts = {}
         self.chips = {}
+        self.rows = {}
+        self.available = None
         self.removers = {}
         self.adders = {}
+        self.marker = None
+        self.dragging = None
+        self.scroll_timer = None
+        self.board = page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10,
+                                    margin_top=14,margin_bottom=14,margin_start=18,margin_end=18)
+        win.pages.add_named(page,'layout')
+        css = Gtk.CssProvider()
+        load_css = getattr(css, "load_from_string", lambda text:css.load_from_data(text.encode()))
+        load_css("""
+        .tint-lane { background: alpha(currentColor,0.045); border-radius: 12px; padding: 8px; }
+        .tint-item { border-top: 3px solid transparent; border-bottom: 3px solid transparent; }
+        .tint-before { border-top-color: @theme_selected_bg_color; }
+        .tint-after { border-bottom-color: @theme_selected_bg_color; }
+        .tint-inner { background: alpha(currentColor,0.065); border-radius: 8px; }
+        .tint-selected { background: alpha(@theme_selected_bg_color,0.26); }
+        .tint-source { opacity: 0.38; }
+        .tint-lane:drop(active) { background: alpha(@theme_selected_bg_color,0.10); }
+        .tint-inner button { padding: 3px 6px; min-width: 22px; min-height: 26px; }
+        """)
+        Gtk.StyleContext.add_provider_for_display(win.get_display(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.undo_button = button('Undo',self.undo)
         self.undo_button.set_sensitive(False)
-        row('Customize taskbar',win.bar,self.undo_button,button('Reset layout',self.reset))
-        page.append(Gtk.Label(label='Drag to reorder or move. Select an item to edit it. Removed items stay available under Add.',wrap=True,xalign=0,css_classes=['dim-label']))
+        self.done = button('Done',self.close_layout)
+        self.done.add_css_class('suggested-action')
+        title = Gtk.Box(spacing=8)
+        title.append(Gtk.Label(label='Taskbar layout',xalign=0,hexpand=True,css_classes=['title-2']))
+        for b in (self.undo_button,button('Reset layout',self.reset),self.done):
+            title.append(b)
+        page.append(title)
+        page.append(Gtk.Label(label='Drag a row to the insertion line. Each column reads from left to right on the bar.',
+                              xalign=0,wrap=True,css_classes=['dim-label']))
+        self.strip = Gtk.DrawingArea(content_height=56)
+        self.strip.set_draw_func(preview.taskbar,win)
+        page.append(self.strip)
+        columns = Gtk.Box(spacing=10,homogeneous=True,vexpand=True)
+        page.append(columns)
         for side in parts.SIDES[:3]:
-            page.append(Gtk.Separator())
-            heading = Gtk.Label(label=side.title(),xalign=0,css_classes=['heading'],hexpand=True)
+            group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=5,css_classes=['tint-lane'])
+            columns.append(group)
+            self.counts[side] = Gtk.Label(xalign=0,css_classes=['heading'],hexpand=True)
             add = Gtk.MenuButton(label='+ Add',tooltip_text='Add to '+side)
-            if not self.initial:
-                add.set_sensitive(False)
             self.adders[side] = add
-            head = Gtk.Box(spacing=8)
-            head.append(heading)
+            head = Gtk.Box(spacing=4)
+            head.append(self.counts[side])
             head.append(add)
-            page.append(head)
-            lane = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE,homogeneous=False,
-                               column_spacing=4,row_spacing=4,min_children_per_line=1,
-                               max_children_per_line=8,halign=Gtk.Align.FILL)
-            lane.set_size_request(-1,38)
-            self.drop_target(lane,side)
+            group.append(head)
+            lane = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,vexpand=True)
+            scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                        vexpand=True,min_content_height=108)
+            scroll.set_child(lane)
+            self.columns[side] = scroll
             self.lanes[side] = lane
-            page.append(lane)
-        self.detail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8,visible=False)
-        page.append(self.detail)
-        page = self.detail
+            self.drop_target(scroll,side)
+            group.append(scroll)
+
         page.append(Gtk.Separator())
-        self.heading = Gtk.Label(xalign=0,css_classes=['heading'],hexpand=True)
+        inspector = Gtk.Stack(vhomogeneous=True,hhomogeneous=True)
+        page.append(inspector)
+        inspector.add_named(Gtk.Label(label='Select a component to edit its appearance or position.',
+                                      css_classes=['dim-label']),'hint')
+        self.inspector = inspector
+        self.detail = page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6)
+        inspector.add_named(page,'settings')
+        self.heading = Gtk.Label(xalign=0,css_classes=['heading'],hexpand=True,ellipsize=Pango.EllipsizeMode.END)
         top = Gtk.Box(spacing=6)
         top.append(self.heading)
         self.side = dropdown(['Left','Center','Right'],self.move)
         top.append(self.side)
-        self.prev = button('←',lambda *_:self.shift(-1))
-        self.next = button('→',lambda *_:self.shift(1))
+        self.prev = button('↑',lambda *_:self.shift(-1))
+        self.next = button('↓',lambda *_:self.shift(1))
         self.prev.set_tooltip_text('Move earlier')
         self.next.set_tooltip_text('Move later')
         top.append(self.prev)
         top.append(self.next)
-        top.append(button('Done',lambda *_:self.choose_key(None)))
         page.append(top)
         self.icon = Gtk.Entry(max_length=12,placeholder_text='Default icon')
         self.icon.connect('changed',self.icon_changed)
@@ -147,7 +194,7 @@ class Editor:
             if key in self.ed['clocks']:
                 field.set_selected(formats.index(self.ed['clocks'][key])+1)
             self.clock_fields[key] = field
-            row("Format",field)
+            top.insert_child_after(field,self.heading)
 
         page = tab('Panels')
         page.append(Gtk.Label(label='Background      Text      Accent',xalign=1))
@@ -193,6 +240,7 @@ class Editor:
             self.switches[key].set_active(True)
             self.win.view.set_selected(2+parts.PANELS.index(key))
         self.win.picture.queue_draw()
+        self.strip.queue_draw()
 
     def refresh(self,*_):
         self.loading = True
@@ -226,50 +274,163 @@ class Editor:
             self.ed['clocks'].pop(key,None)
         self.focus()
 
-    def drop_target(self,widget,side,before=None):
+    def open_layout(self,*_):
+        self.win.live.set_active(False)
+        self.win.view.set_selected(0)
+        self.win.switcher.set_visible(False)
+        self.win.get_titlebar().set_title_widget(Gtk.Label(label='Tint',css_classes=['heading']))
+        self.win.pages.set_visible_child_name('layout')
+        self.done.grab_focus()
+        if self.key not in self.chips:
+            self.choose_key(next(iter(self.chips),None))
+        self.strip.queue_draw()
+
+    def close_layout(self,*_):
+        self.clear_marker()
+        self.win.pages.set_visible_child_name('main')
+        self.win.status.set_text('Preview only · Choose Apply Arch-Btw only to save your layout.')
+        self.win.get_titlebar().set_title_widget(self.win.switcher)
+        self.win.switcher.set_visible(True)
+        self.open_button.grab_focus()
+
+    def clear_marker(self):
+        if self.marker:
+            widget,style = self.marker
+            widget.remove_css_class(style)
+            self.marker = None
+        if self.scroll_timer is not None:
+            GLib.source_remove(self.scroll_timer)
+            self.scroll_timer = None
+
+    def insertion(self,side,y):
+        # Measure actual allocations, including the viewport's vertical offset.
+        items = self.ed['layout'][side]
+        offset = self.columns[side].get_vadjustment().get_value()
+        for key in items:
+            allocation = self.rows[key].get_allocation()
+            if y+offset < allocation.y+allocation.height/2:
+                return key
+        return None
+
+    def mark(self,side,y):
+        items = self.ed['layout'][side]
+        before = self.insertion(side,y)
+        if before:
+            marker = (self.rows[before],'tint-before')
+        elif items:
+            marker = (self.rows[items[-1]],'tint-after')
+        else:
+            marker = (self.lanes[side].get_first_child(),'tint-before')
+        if self.marker != marker:
+            if self.marker:
+                self.marker[0].remove_css_class(self.marker[1])
+            self.marker = marker
+            marker[0].add_css_class(marker[1])
+
+    def drop_target(self,scroll,side):
         target = Gtk.DropTarget.new(str,Gdk.DragAction.MOVE)
+        def motion(_,x,y):
+            if not self.dragging:
+                return Gdk.DragAction(0)
+            self.pointer = (side,y)
+            self.mark(side,y)
+            if self.scroll_timer is None:
+                self.scroll_timer = GLib.timeout_add(35,self.auto_scroll)
+            return Gdk.DragAction.MOVE
         def drop(_,value,x,y):
-            if value not in self.chips:
+            self.clear_marker()
+            if value != self.dragging or value not in self.chips:
                 return False
-            insert = before
-            if before and x > widget.get_width()/2:
-                items = self.ed['layout'][side]
-                i = items.index(before)+1
-                insert = items[i] if i<len(items) else None
-            self.place(value,side,insert)
+            self.place(value,side,self.insertion(side,y))
             return True
+        target.connect('motion',motion)
+        target.connect('enter',motion)
+        target.connect('leave',lambda *_:self.clear_marker())
         target.connect('drop',drop)
-        widget.add_controller(target)
+        scroll.add_controller(target)
+
+    def auto_scroll(self):
+        side,y = self.pointer
+        scroll = self.columns[side]
+        delta = -9 if y<24 else 9 if y>scroll.get_height()-24 else 0
+        if delta:
+            adj = scroll.get_vadjustment()
+            adj.set_value(adj.get_value()+delta)
+            self.mark(side,y)
+        return True
+
+    def drag_begin(self,source,drag,key):
+        self.dragging = key
+        badge = Gtk.Button(label=parts.NAMES.get(key,key),css_classes=['suggested-action'])
+        Gtk.DragIcon.get_for_drag(drag).set_child(badge)
+        self.rows[key].add_css_class('tint-source')
+
+    def drag_end(self,*_):
+        self.clear_marker()
+        if self.dragging in self.rows:
+            self.rows[self.dragging].remove_css_class('tint-source')
+        self.dragging = None
+
+    def build_row(self,key):
+        name = parts.NAMES.get(key,key)
+        item = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,css_classes=['tint-item'])
+        inner = Gtk.Box(css_classes=['tint-inner'])
+        item.append(inner)
+        handle = Gtk.Label(label='⠿',margin_start=7,css_classes=['dim-label'])
+        handle.set_cursor_from_name('grab')
+        inner.append(handle)
+        edit = Gtk.Button(hexpand=True,tooltip_text='Edit '+name,css_classes=['flat'])
+        edit.set_child(Gtk.Label(label=name,xalign=0,ellipsize=Pango.EllipsizeMode.END))
+        edit.connect('clicked',lambda *_:self.choose_key(key))
+        drag = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
+        drag.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        drag.connect('prepare',lambda *_:Gdk.ContentProvider.new_for_value(key))
+        drag.connect('drag-begin',self.drag_begin,key)
+        drag.connect('drag-end',self.drag_end)
+        inner.add_controller(drag)
+        remove = Gtk.Button(icon_name='window-close-symbolic',tooltip_text='Remove '+name,css_classes=['flat'])
+        remove.connect('clicked',lambda *_:self.place(key,'hidden'))
+        inner.append(edit)
+        inner.append(remove)
+        self.rows[key] = item
+        self.chips[key] = edit
+        self.removers[key] = remove
 
     def rebuild(self):
         if not self.initial:
             return
-        self.chips.clear()
-        self.removers.clear()
-        self.add_items = {}
+        refresh_menu = self.available != tuple(self.ed['layout']['hidden'])
+        if refresh_menu:
+            self.available = tuple(self.ed['layout']['hidden'])
+            self.add_items = {}
         positions = self.ed['layout']
+        owners = {key:self.lanes[s] for s in self.lanes for key in positions[s]}
+        self.summary.set_text('    ·    '.join(f'{s.title()}  {len(positions[s])}' for s in self.lanes))
+        for key in list(self.rows):
+            item = self.rows[key]
+            parent = item.get_parent()
+            if parent and parent is not owners.get(key):
+                parent.remove(item)
+            if key not in owners:
+                del self.rows[key],self.chips[key],self.removers[key]
         for side,lane in self.lanes.items():
-            while lane.get_first_child():
+            self.counts[side].set_text(f'{side.title()}   {len(positions[side])}')
+            if isinstance(lane.get_first_child(),Gtk.Label):
                 lane.remove(lane.get_first_child())
             if not positions[side]:
-                lane.append(Gtk.Label(label='Drop a component here',css_classes=['dim-label']))
+                lane.append(Gtk.Label(label='Drop here',height_request=40,css_classes=['dim-label','tint-item']))
+            previous = None
             for key in positions[side]:
-                name = parts.NAMES.get(key,key)
-                chip = Gtk.Box(css_classes=['linked'])
-                edit = Gtk.Button(label=name,tooltip_text='Edit '+name)
-                edit.connect('clicked',lambda _,k=key:self.choose_key(k))
-                drag = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
-                drag.connect('prepare',lambda _,x,y,k=key:Gdk.ContentProvider.new_for_value(k))
-                drag.connect('drag-begin',lambda d,_:d.set_icon(Gtk.WidgetPaintable.new(d.get_widget()),10,12))
-                edit.add_controller(drag)
-                self.drop_target(chip,side,key)
-                remove = Gtk.Button(icon_name='window-close-symbolic',tooltip_text='Remove '+name)
-                remove.connect('clicked',lambda _,k=key:self.place(k,'hidden'))
-                chip.append(edit)
-                chip.append(remove)
-                self.chips[key] = edit
-                self.removers[key] = remove
-                lane.append(chip)
+                if key not in self.rows:
+                    self.build_row(key)
+                item = self.rows[key]
+                if item.get_parent() is None:
+                    lane.insert_child_after(item,previous)
+                elif item.get_prev_sibling()!=previous:
+                    lane.reorder_child_after(item,previous)
+                previous = item
+            if not refresh_menu:
+                continue
             pop = Gtk.Popover()
             choices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=2)
             scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
@@ -302,25 +463,34 @@ class Editor:
     def add_item(self,button,key,side):
         self.adders[side].popdown()
         self.place(key,side)
-        self.choose_key(key)
+        self.reveal_selected()
+
+    def reveal_selected(self):
+        # Wait for GTK to allocate the moved row before scrolling its column.
+        key = self.key
+        if key not in self.chips:
+            return
+        def reveal(*_):
+            if self.key==key and key in self.rows:
+                allocation = self.rows[key].get_allocation()
+                adj = self.columns[parts.SIDES[self.side.get_selected()]].get_vadjustment()
+                adj.clamp_page(allocation.y,allocation.y+allocation.height)
+            return False
+        GLib.timeout_add(45,reveal)
 
     def choose_key(self,key):
         self.key = key
         self.select()
-        if key:
-            self.side.grab_focus()
-        elif self.undo_button.get_sensitive():
-            self.undo_button.grab_focus()
 
     def select(self,*_):
         if self.loading:
             return
         for key,chip in self.chips.items():
             if key==self.key:
-                chip.add_css_class('suggested-action')
+                chip.get_parent().add_css_class('tint-selected')
             else:
-                chip.remove_css_class('suggested-action')
-        self.detail.set_visible(self.key in self.chips)
+                chip.get_parent().remove_css_class('tint-selected')
+        self.inspector.set_visible_child_name('settings' if self.key in self.chips else 'hint')
         if self.key not in self.chips:
             return
         self.loading = True
@@ -333,7 +503,7 @@ class Editor:
                 self.prev.set_sensitive(items[0]!=self.key)
                 self.next.set_sensitive(items[-1]!=self.key)
         for key,field in self.clock_fields.items():
-            field.get_parent().set_visible(key==self.key)
+            field.set_visible(key==self.key)
         inherited = self.ed['icon_size'] if self.key in ('wlr/taskbar','tray') else self.ed['size']
         for name,default in [('sizes',inherited),('padding',10)]:
             field = getattr(self,name)
@@ -372,6 +542,7 @@ class Editor:
     def move(self,*_):
         if not self.loading:
             self.place(self.key,parts.SIDES[self.side.get_selected()])
+            self.reveal_selected()
 
     def shift(self,delta):
         i = self.items.index(self.key)
@@ -379,6 +550,7 @@ class Editor:
             pos = i-1 if delta<0 else i+2
             before = self.items[pos] if pos<len(self.items) else None
             self.place(self.key,parts.SIDES[self.side.get_selected()],before)
+            self.reveal_selected()
 
     def undo(self,*_):
         if self.history:

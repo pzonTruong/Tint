@@ -55,7 +55,19 @@ def draw(area, ctx, width, height, win):
         ctx.restore()
 
 
-def scene(ctx, win,frame,screen_height):
+def taskbar(area,ctx,width,height,win):
+    if width<=0 or height<=0:
+        return
+    ctx.save()
+    try:
+        zoom = width/WIDTH
+        ctx.scale(zoom,zoom)
+        scene(ctx,win,None,height/zoom,bar_only=True)
+    finally:
+        ctx.restore()
+
+
+def scene(ctx, win,frame,screen_height,bar_only=False):
     if not hasattr(win,'pix'):
         return
     pix = (win.greeter.image if win.view.get_selected()==1 else None) or win.pix
@@ -94,6 +106,8 @@ def scene(ctx, win,frame,screen_height):
         ctx.show_text(text)
 
     opt = win.options()
+    if bar_only:
+        opt['bar'] = True
     dark, accent = opt['palette'][1:]
     if win.view.get_selected() == 1:
         v = win.greeter.values()
@@ -164,6 +178,9 @@ def scene(ctx, win,frame,screen_height):
         c = parts.palette(opt,'bar',c)
     h = opt['height']*.56 if opt['bar'] else 25
     y = screen_height-5-h if opt['bar'] and opt['position']=='bottom' else 5
+    if bar_only:
+        h = min(h,screen_height-6)
+        y = (screen_height-h)/2
     panel(5,y,590,h,opt['radius']*.6 if opt['bar'] else 3,c['base'])
     if opt['bar'] and ed['layout']:
         size = min(h*.65,ed['size']*.64)
@@ -196,6 +213,8 @@ def scene(ctx, win,frame,screen_height):
         label(18,y+h/2+4,'1    2    3      Files',c['lavender'])
         label(265,y+h/2+4,'Now playing',c['text'])
         label(446,y+h/2+4,'Wi-Fi    86%    18:42',c['blue'])
+    if bar_only:
+        return
     ctx.translate(0, screen_height/2 - 148)
     if win.view.get_selected() >= 2:
         i = win.view.get_selected()-2

@@ -1,121 +1,89 @@
 # Tint
 
-A native GTK 4 wallpaper and appearance picker for Arch Linux with Hyprland,
-Hyprpaper and the custom Sunrise SDDM theme.
+**A native GTK 4 appearance editor for Arch Linux and Hyprland.**
+
+Choose a wallpaper, match the desktop colors to it, and arrange Waybar with a live layout preview. Tint integrates with [Arch-Btw](https://github.com/pzonTruong/arch-btw), the companion Hyprland configuration for Waybar, Rofi and desktop panels.
+
+[Download Tint 0.5.0](https://github.com/pzonTruong/Tint/releases/tag/v0.5.0) · [Explore Arch-Btw](https://github.com/pzonTruong/arch-btw#preview) · [Report an issue](https://github.com/pzonTruong/Tint/issues)
+
+<p align="center">
+  <img src="docs/taskbar-layout.png" width="720" alt="Tint taskbar editor showing Left, Center and Right columns, a preview of the bar, and controls for the selected Battery component">
+</p>
 
 ## Install on Arch Linux
 
-Download the package and SHA256SUMS from [Releases](https://github.com/pzonTruong/Tint/releases). In the download directory run
+Download [the Arch package](https://github.com/pzonTruong/Tint/releases/download/v0.5.0/tint-gtk-0.5.0-1-any.pkg.tar.zst) and [SHA256SUMS](https://github.com/pzonTruong/Tint/releases/download/v0.5.0/SHA256SUMS) into the same directory. Verify the download, then install or upgrade with pacman.
 
 ```sh
 sha256sum -c SHA256SUMS
 sudo pacman -U ./tint-gtk-0.5.0-1-any.pkg.tar.zst
 ```
 
-Open **Tint** from the app launcher or run `tint-gtk`. If you installed a local launcher via Arch-Btw, it may take precedence. Use `tint-gtk` to run the packaged version. Run `sudo pacman -R tint-gtk` to uninstall. Restore your settings first if desired.
+Open **Tint** from your application menu or run `tint-gtk` as your desktop user. The package is unsigned. Its checksum lets you verify the downloaded file against the published build.
 
-To build from this checkout, run `makepkg -s` from the repository root.
+If you previously installed a local launcher through Arch-Btw, it may take precedence in your application menu. Run `tint-gtk` to launch the packaged version.
 
-## Run
+## Set up Arch-Btw
 
-Install missing dependencies with `sudo pacman -S --needed python-gobject python-cairo gtk4 gsettings-desktop-schemas hyprpaper polkit grim libnm upower`.
-Launch `./tint.py` as your normal desktop user. A running Hyprpaper session
-and a graphical polkit agent are needed for live refresh and login changes respectively.
+Already running [Arch-Btw](https://github.com/pzonTruong/arch-btw)? Open **Desktop → Arch-Btw → Check Arch-Btw dependencies**. Tint detects the installed files under `$XDG_CONFIG_HOME`, which defaults to `~/.config`. You can keep your existing desktop installation.
 
-Choose an image to calculate a light or dark preference and accent. Turn off
-**Match wallpaper** to pick both manually. Choose an installed GTK theme,
-icon set and font, then press **Apply desktop**.
-Automatic matching runs when you select an image in Tint. It does not monitor
-external wallpaper changes.
+For a new setup, follow the [Arch-Btw installation guide](https://github.com/pzonTruong/arch-btw#install-on-arch-linux). The installer replaces desktop configuration files and backs them up. Review its dry run first. Tint's wallpaper and GTK preferences also work independently of the Arch-Btw layout.
 
-GTK preferences use org.gnome.desktop.interface. The desktop accent snaps
-to the closest supported preset. Apps with their own styles may ignore GTK settings.
+| Feature | Integration |
+| --- | --- |
+| Wallpaper and appearance | Hyprpaper, GTK themes, icons, fonts and accent preferences |
+| Taskbar | [Arch-Btw Waybar configuration](https://github.com/pzonTruong/arch-btw/tree/main/config/waybar-custom) |
+| Launcher and windows | [Rofi and Alt+Tab](https://github.com/pzonTruong/arch-btw/tree/main/config/rofi), Hyprland borders and rounding |
+| Wi-Fi and battery | [Arch-Btw panel styles](https://github.com/pzonTruong/arch-btw/tree/main/config/l1p0-menu), [L1p0-Menus](https://github.com/L1p0-M/l1p0-menus), NetworkManager, BlueZ and UPower |
+| Notifications | SwayNC |
+| Login screen | The separate Sunrise SDDM theme and a graphical polkit agent |
 
-## Live desktop
+## Arrange your taskbar
 
-On Hyprland, turn on **Live desktop** to capture the monitor showing Tint
-with grim approximately every 400 ms. The screen may contain private information.
-Frames stay in memory. Tint covers its own window with wallpaper to avoid a
-recursive mirror. Switch off capture, hide Tint or open Login Screen to stop.
+Open **Desktop → Arch-Btw → Components → Edit layout**. The preview above the columns shows the proposed order. Read each column from top to bottom to see how its items appear from left to right on the bar.
 
-**Show edits** uses visible window rectangles from the real screen over the
-draft wallpaper with a rendered taskbar. It cannot reveal content covered by
-Tint. Turn this off to see the running desktop, including the actual Waybar.
-Use **Open panel** from Wi-Fi, Battery or Notifications to open the installed
-panel with its current styling. Draft styles are applied only on Apply.
+1. **Add** a component from the searchable menu in any column. Options include the system tray, brightness, temperature, Bluetooth, network and power profile. Some require compatible hardware or services.
+2. **Move** a row to the highlighted insertion line. Hold near the top or bottom to scroll a long column. You can also select a row and use the position menu and arrow buttons.
+3. **Style** the selected component with the controls below the columns. Adjust size, padding, color or label. Select Date or Time to change its format.
+4. **Remove** an item with **×**. Its settings stay available when you add it back. **Undo** reverses recent moves, additions and removals. **Reset layout** returns to the original arrangement.
+5. Select **Done** to return to the desktop preview. Choose **Apply Arch-Btw only** to save the layout without changing your wallpaper, GTK preferences or login screen.
 
-## Arch-Btw
+Tint expects the stock Arch-Btw configuration structure. Keep `waybar-custom/config.jsonc` in valid JSON syntax without comments or trailing commas.
 
-Tint detects the [Arch-Btw](https://github.com/pzonTruong/arch-btw) layout in
-your XDG configuration directory. Open **Desktop → Arch-Btw → Components**. Each section has its own **+ Add**
-menu. Search for a removed module or add System tray, Bluetooth, Brightness,
-Network, Temperature or Power profile. Some modules require corresponding
-hardware or services. Drag items between Left, Center and Right or within a
-section. Select an item to change its position using the keyboard or arrows.
-Use **×** to remove it while keeping its settings. **Undo** reverses recent
-layout changes. **Reset layout** restores the original arrangement.
-Changes stay in preview until you apply them.
+## Preview and apply
 
-**Waybar** controls the palette, height, corners and position.
-The **Windows and menus** group optionally applies the same palette to Rofi, Alt+Tab,
-Waybar popups and Hyprland window borders. Window rounding is adjustable too.
-Use **Apply Arch-Btw only** to leave wallpaper, GTK and SDDM alone.
-**Apply desktop** includes every enabled group. Turning off a previously applied
-group and applying again restores that group.
+- **Desktop** lets you choose a wallpaper and match its colors automatically. Turn off **Match wallpaper** to select the appearance and accent yourself. GTK uses the nearest supported accent. Applications with their own styles may ignore these preferences.
+- **Live desktop** captures the monitor running Tint through grim. Frames remain in memory and can include private content. Tint masks its own window to prevent a recursive mirror. Hide Tint, turn capture off or switch to **Login Screen** to stop.
+- **Show edits** combines visible window regions with the draft wallpaper and a rendered bar. Turn it off to see the running Waybar. Tint cannot reveal windows behind the editor.
+- **Open panel** opens the installed Wi-Fi, battery or notification panel with its current style. The design previews use local network and battery readings. The notification preview uses sample content.
+- **Apply desktop** updates enabled groups. It changes the login screen only when you enable the separate login option. Turning off a previously applied Arch-Btw group and applying again restores that group.
 
-**Taskbar style** sets the bar font, text size, app icon size, spacing, background,
-text and accent. **Components** lets you choose an individual module and set its size and horizontal padding in pixels. Reset returns both to their inherited values. Paste a glyph or
-short label into the icon field. Clear it to restore dynamic icons. The Apps
-and Timers groups keep their original icons. Time and date have separate
-format menus. Layout editing uses the stock Arch-Btw JSON configuration.
-Keep the .jsonc file free of comments and trailing commas.
+### Login Screen
 
-**Popups and notifications** controls Wi-Fi and battery in L1p0-Menus and notifications in
-SwayNC. Each switch is independent. Choose custom background, text and
-accent colors or use Palette to follow the selected theme. Reopen L1p0
-menus after applying. Restart SwayNC when switching between the system
-stylesheet and a new user stylesheet. Signing out and back in refreshes both.
-The NetworkManager fallback dialog does not use L1p0 styles.
+Tint supports the custom Sunrise layout with `ichika_sunrise.png` and `Main.qml` under `/usr/share/sddm/themes/sunrise`. Neither Tint nor the Arch-Btw installer installs or activates Sunrise.
 
-**Check Arch-Btw dependencies** reports package and config availability.
-Tint reads NetworkManager's cached access points via libnm, BlueZ adapter
-state, UPower charge, rate, time and battery health, and the optional power
-profile. Wi-Fi and battery design previews use local readings. Login and
-notification previews are illustrative. No Wi-Fi scan or connection change
-is requested. Arch-Btw uses the optional L1p0-Menus daemon for its native
-network and battery panels. Enabled panels follow the bar edge when
-l1p0-menu/config.json exists. Tint requests CSS and config reloads on changes.
+Choose an independent wallpaper or follow the desktop image. Adjust the panel, typeface, clock, colors and power controls. The preview is illustrative. **Apply login screen** requires administrator authorization and makes the selected wallpaper publicly readable for all users. Changes appear the next time SDDM starts.
 
-Tint stores original and last applied text in `hypr/tint-arch.json` and
-preferences in `hypr/tint-controls.json`. It stops if a managed file changed
-externally. Back up manual edits and restore the last applied text before
-retrying. Restore groups before reinstalling Arch-Btw. Waybar reload uses
-SIGUSR2 for your Waybar processes. Reopen menus to refresh them. Older
-Arch-Btw popup scripts always open at the top until updated.
+## Restore and troubleshoot
 
-## Wallpaper and login
+| Problem | What to do |
+| --- | --- |
+| Waybar has not refreshed | Use **Super+Shift+B** on Arch-Btw. Reopen panels after changing their colors. |
+| Wi-Fi or battery panel is missing | Check that the optional L1p0-Menus daemon is running. NetworkManager's fallback dialog uses its own style. |
+| SwayNC still has the previous style | Restart SwayNC after switching between the system and user stylesheet paths. |
+| Wallpaper has not refreshed | Check that Hyprpaper is running and its configuration contains one wallpaper path. Sign in again if needed. |
+| Tint reports an external edit | Back up your manual changes and compare the file with the saved version in `hypr/tint-arch.json`. Tint stops before overwriting a conflicting file. |
 
-Tint supports one path entry in ~/.config/hypr/hyprpaper.conf. It saves a PNG
-there alongside the config and keeps the first config and interface preferences
-in hyprpaper.conf.tint-original and tint-settings.json. Restore desktop returns
-to that first snapshot. Sign in again if the wallpaper does not refresh.
+Use **Restore desktop** and **Restore login** separately before reinstalling your configuration or removing Tint. The desktop backup lives under `$XDG_CONFIG_HOME/hypr` in `hyprpaper.conf.tint-original`, `tint-settings.json` and `tint-arch.json`. Sunrise keeps `Main.qml.tint-original` in its theme directory. To remove the package, run `sudo pacman -R tint-gtk`.
 
-In **Login Screen**, follow the desktop wallpaper or select a separate image.
-Customize position, panel scale, corners, opacity, dimming, font, input size,
-colors, clock size, date, power controls, scanlines and the decorative strip.
-**Apply login screen** updates only Sunrise. Desktop can also sync these settings
-when the optional login switch is enabled. Tint remembers the image path and
-settings in `hypr/tint-login.json`.
+## Build and test
 
-This requires the Arch-Btw Sunrise SDDM layout with ichika_sunrise.png and
-administrator authorization. Tint writes a publicly readable image under
-`/usr/share/sddm/themes/sunrise`. It keeps the original QML for **Restore login**.
-Changes take effect when SDDM next starts. The preview is a simulation.
-Desktop and login writes are separate, so a partial failure may require both
-restore buttons.
+From the Tint checkout, run `makepkg -s` to build the Arch package. To launch the source version with its dependencies installed, run `./tint.py`.
 
-## Tests
+Run the GTK tests in a graphical session. Set `ARCH_CONFIG` to the [Arch-Btw config directory](https://github.com/pzonTruong/arch-btw/tree/main/config) to include the layout and integration tests.
 
-Run `python3 test_tint.py` in a graphical session. Tests use temporary files,
-mock Hyprpaper refresh and in-memory GSettings. The demo image is the original
-sunrise artwork from [Arch-Btw](https://github.com/pzonTruong/arch-btw).
+```sh
+ARCH_CONFIG=../arch-btw/config python3 -m unittest test_tint test_live test_arch
+```
+
+Tests use temporary configuration files and in-memory GTK settings. The bundled [sunrise wallpaper](https://github.com/pzonTruong/arch-btw/blob/main/assets/sunrise.png) comes from Arch-Btw.

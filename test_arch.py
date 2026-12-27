@@ -12,11 +12,62 @@ import tint
 import preview
 import arch
 import components
-from gi.repository import Gtk, Gio, Gdk
+from gi.repository import Gtk, Gio, Gdk, GLib
 
 
 @unittest.skipUnless(os.environ.get('ARCH_CONFIG'),'Set ARCH_CONFIG to an Arch-Btw configuration tree')
 class Integration(unittest.TestCase):
+    def test_drop_geometry(self):
+        app = Gtk.Application(application_id='io.github.pzonTruong.Tint.LayoutTest',flags=Gio.ApplicationFlags.NON_UNIQUE)
+        app.register(None)
+        root = Path(os.environ['ARCH_CONFIG'])
+        with patch.object(tint,'CONF',root/'hypr/hyprpaper.conf'),patch.object(tint.live.Stream,'start'):
+            win = tint.Tint(app)
+            self.addCleanup(win.destroy)
+            ed = win.editor
+            ed.open_layout()
+            win.present()
+            def settle():
+                loop = GLib.MainLoop()
+                GLib.timeout_add(100,lambda:loop.quit())
+                loop.run()
+            settle()
+            def drop(key,side,y):
+                ed.dragging = key
+                target = next(c for c in ed.columns[side].observe_controllers() if isinstance(c,Gtk.DropTarget))
+                target.emit('motion',10.,float(y))
+                self.assertIsNotNone(ed.marker)
+                self.assertTrue(target.emit('drop',key,10.,float(y)))
+                ed.drag_end()
+                self.assertIsNone(ed.marker)
+                settle()
+            ed.reset()
+            settle()
+            first,second = ed.ed['layout']['left'][:2]
+            origin = ed.rows[first]
+            height = origin.get_height()
+            self.assertGreater(height,0)
+            ed.mark('left',0)
+            settle()
+            self.assertEqual(origin.get_height(),height)
+            ed.clear_marker()
+            drop(second,'left',1)
+            self.assertEqual(ed.ed['layout']['left'][0],second)
+            self.assertIs(ed.rows[first],origin)
+            for key in ed.ed['layout']['center'][:]:
+                ed.place(key,'hidden')
+            settle()
+            drop(first,'center',15)
+            self.assertEqual(ed.ed['layout']['center'],[first])
+            self.assertIs(ed.rows[first],origin)
+            adj = ed.columns['right'].get_vadjustment()
+            adj.set_value(adj.get_upper()-adj.get_page_size())
+            settle()
+            drop(first,'right',ed.columns['right'].get_height()-1)
+            self.assertEqual(ed.ed['layout']['right'][-1],first)
+            ed.undo()
+            self.assertEqual(ed.ed['layout']['center'],[first])
+
     def test_customization(self):
         app = Gtk.Application(application_id='io.github.pzonTruong.Tint.Integration',flags=Gio.ApplicationFlags.NON_UNIQUE)
         app.register(None)
@@ -34,6 +85,8 @@ class Integration(unittest.TestCase):
             with patch.object(tint,'CONF',root/'hypr/hyprpaper.conf'),patch.object(arch,'reload_bar',return_value=True),patch.object(tint.Tint,'panel_status',return_value=''):
                 win = tint.Tint(app)
                 ed = win.editor
+                ed.open_button.emit('clicked')
+                self.assertEqual(win.pages.get_visible_child_name(),'layout')
                 win.position.set_selected(1)
                 for k in components.EXTRAS:
                     if k not in ed.chips:
@@ -70,6 +123,8 @@ class Integration(unittest.TestCase):
                     color.parse(['#115588','#882299','#445566'][i])
                     ed.swatches[key,'base'].set_rgba(color)
                     self.assertTrue(ed.switches[key].get_active())
+                ed.done.emit('clicked')
+                self.assertEqual(win.pages.get_visible_child_name(),'main')
                 for i in range(5):
                     win.view.set_selected(i)
                     surface = cairo.ImageSurface(cairo.FORMAT_ARGB32,800,450)

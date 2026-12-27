@@ -97,7 +97,9 @@ class Tint(Gtk.ApplicationWindow):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         for side in ('start','end','top','bottom'):
             getattr(box,'set_margin_'+side)(18)
-        self.set_child(box)
+        self.pages = Gtk.Stack(hhomogeneous=False,vhomogeneous=False)
+        self.pages.add_named(box,'main')
+        self.set_child(self.pages)
         page = box
 
         def row(label, *items):
@@ -114,7 +116,8 @@ class Tint(Gtk.ApplicationWindow):
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         header = Gtk.HeaderBar()
-        header.set_title_widget(Gtk.StackSwitcher(stack=self.stack))
+        self.switcher = Gtk.StackSwitcher(stack=self.stack)
+        header.set_title_widget(self.switcher)
         self.set_titlebar(header)
         content = Gtk.Box(spacing=18,vexpand=True)
         # Let the window shrink below the combined minimum width of both panes.

@@ -26,4 +26,5 @@ package() {
     install -Dm644 packaging/tint.desktop "$pkgdir/usr/share/applications/tint.desktop"
     install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/scalable/apps" packaging/*.svg
     install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+    install -Dm644 docs/taskbar-layout.png "$pkgdir/usr/share/doc/$pkgname/docs/taskbar-layout.png"
 }
