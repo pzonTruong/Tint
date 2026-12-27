@@ -14,7 +14,8 @@ ALT = 'rofi/alt-tab.rasi'
 LUA = 'hypr/hyprland.lua'
 L1 = 'l1p0-menu/style.css'
 SWAY = 'swaync/style.css'
-FILES = [STYLE, BAR, POPUP, ROFI, ALT, LUA, L1, SWAY]
+ANCHORS = 'l1p0-menu/config.json'
+FILES = [STYLE, BAR, POPUP, ROFI, ALT, LUA, L1, SWAY, ANCHORS]
 PRESETS = ['Match appearance', 'Midnight', 'Porcelain', 'Arch pastel']
 
 
@@ -39,6 +40,16 @@ def colors(preset, dark, accent):
 
 def edit(name, src, options):
     c = colors(*options['palette'])
+    if name == ANCHORS:
+        config = json.loads(src)
+        for key in ('network','bluetooth','battery'):
+            if options.get('network' if key=='bluetooth' else key):
+                entry = config.setdefault(key,{})
+                anchor = entry.get('anchor','top-right')
+                entry['anchor'] = re.sub('^(top|bottom)',options['position'],anchor)
+                if entry.get('margin','10, 10') in ('10, 10','0, 10, 10, 0'):
+                    entry['margin'] = '10, 10' if options['position']=='top' else '0, 10, 10, 0'
+        return json.dumps(config,indent=4)+'\n'
     if name == L1:
         return parts.panels(src,options,c)
     if name == SWAY:
@@ -100,6 +111,8 @@ def plan(root, options=None):
         enabled = options and options['bar' if name in (STYLE,BAR) else 'windows' if name == LUA else 'menus']
         if name == L1:
             enabled = options and (options.get('network') or options.get('battery'))
+        elif name == ANCHORS:
+            enabled = options and options.get('bar') and (options.get('network') or options.get('battery')) and (root/name).exists()
         elif name == SWAY:
             enabled = options and options.get('notifications')
         if not enabled and name not in saved:
@@ -136,7 +149,7 @@ def plan(root, options=None):
                 replace(path,updates[path][0])
             raise
         return any(root/name in updates for name in (STYLE,BAR))
-    commit.panels = {name for name in (L1,SWAY) if root/name in updates}
+    commit.panels = {name for name in (L1,SWAY,ANCHORS) if root/name in updates}
     return commit
 
 

@@ -9,7 +9,7 @@ Download the package and SHA256SUMS from [Releases](https://github.com/pzonTruon
 
 ```sh
 sha256sum -c SHA256SUMS
-sudo pacman -U ./tint-gtk-0.3.0-1-any.pkg.tar.zst
+sudo pacman -U ./tint-gtk-0.4.0-1-any.pkg.tar.zst
 ```
 
 Open **Tint** from the app launcher or run `tint-gtk`. If you installed a local launcher via Arch-Btw, it may take precedence. Use `tint-gtk` to run the packaged version. Run `sudo pacman -R tint-gtk` to uninstall. Restore your settings first if desired.
@@ -18,7 +18,7 @@ To build from this checkout, run `makepkg -s` from the repository root.
 
 ## Run
 
-Install missing dependencies with `sudo pacman -S --needed python-gobject python-cairo gtk4 gsettings-desktop-schemas hyprpaper polkit`.
+Install missing dependencies with `sudo pacman -S --needed python-gobject python-cairo gtk4 gsettings-desktop-schemas hyprpaper polkit grim libnm upower`.
 Launch `./tint.py` as your normal desktop user. A running Hyprpaper session
 and a graphical polkit agent are needed for live refresh and login changes respectively.
 
@@ -30,6 +30,19 @@ external wallpaper changes.
 
 GTK preferences use org.gnome.desktop.interface. The desktop accent snaps
 to the closest supported preset. Apps with their own styles may ignore GTK settings.
+
+## Live desktop
+
+On Hyprland, turn on **Live desktop** to capture the monitor showing Tint
+with grim approximately every 400 ms. The screen may contain private information.
+Frames stay in memory. Tint covers its own window with wallpaper to avoid a
+recursive mirror. Switch off capture, hide Tint or open Login Screen to stop.
+
+**Show edits** uses visible window rectangles from the real screen over the
+draft wallpaper with a rendered taskbar. It cannot reveal content covered by
+Tint. Turn this off to see the running desktop, including the actual Waybar.
+Use **Open panel** from Wi-Fi, Battery or Notifications to open the installed
+panel with its current styling. Draft styles are applied only on Apply.
 
 ## Arch-Btw
 
@@ -57,9 +70,14 @@ menus after applying. Restart SwayNC when switching between the system
 stylesheet and a new user stylesheet. Signing out and back in refreshes both.
 The NetworkManager fallback dialog does not use L1p0 styles.
 
-Switch the live preview between Desktop, Sunrise login and the three panels. These are scaled
-illustrations with sample labels. They show proposed changes even when login
-sync is off. They do not render actual Qt, GTK themes or icon packs.
+**Check Arch-Btw dependencies** reports package and config availability.
+Tint reads NetworkManager's cached access points via libnm, BlueZ adapter
+state, UPower charge, rate, time and battery health, and the optional power
+profile. Wi-Fi and battery design previews use local readings. Login and
+notification previews are illustrative. No Wi-Fi scan or connection change
+is requested. Arch-Btw uses the optional L1p0-Menus daemon for its native
+network and battery panels. Enabled panels follow the bar edge when
+l1p0-menu/config.json exists. Tint requests CSS and config reloads on changes.
 
 Tint stores original and last applied text in `hypr/tint-arch.json` and
 preferences in `hypr/tint-controls.json`. It stops if a managed file changed

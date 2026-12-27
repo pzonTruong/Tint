@@ -14,33 +14,65 @@ def viewport(width, height):
     return (width - WIDTH * zoom) / 2, (height - HEIGHT * zoom) / 2, zoom
 
 
+def paint_live(ctx,frame,width,height,draft):
+    """Exclude Tint to prevent recursive screen capture. Draft keeps real client pixels."""
+    pix,mask,windows = frame
+    ctx.save()
+    x,y,w,h = mask
+    # Four disjoint rectangles exclude the editor even when it spans outputs.
+    ctx.rectangle(0,0,width,height)
+    ctx.clip()
+    for a,b,c,d in [(0,0,width,y*height),(0,(y+h)*height,width,(1-y-h)*height),
+                    (0,y*height,x*width,h*height),((x+w)*width,y*height,(1-x-w)*width,h*height)]:
+        if c>0 and d>0:
+            ctx.rectangle(a,b,c,d)
+    ctx.clip()
+    if draft:
+        for a,b,c,d in windows:
+            ctx.rectangle(a*width,b*height,c*width,d*height)
+        ctx.clip()
+    ctx.scale(width/pix.get_width(),height/pix.get_height())
+    Gdk.cairo_set_source_pixbuf(ctx,pix,0,0)
+    ctx.paint()
+    ctx.restore()
+
+
 def draw(area, ctx, width, height, win):
     if width <= 0 or height <= 0:
         return
-    x, y, zoom = viewport(width, height)
+    frame = win.stream.frame if win.live.get_active() and not win.on_login() else None
+    screen_height = WIDTH*frame[0].get_height()/frame[0].get_width() if frame else HEIGHT
+    zoom = min(width/WIDTH,height/screen_height)
+    x,y = (width-WIDTH*zoom)/2,(height-screen_height*zoom)/2
     ctx.save()
     try:
         ctx.translate(x, y)
         ctx.scale(zoom, zoom)
-        ctx.rectangle(0, 0, WIDTH, HEIGHT)
+        ctx.rectangle(0, 0, WIDTH, screen_height)
         ctx.clip()
-        scene(ctx, win)
+        scene(ctx, win,frame,screen_height)
     finally:
         ctx.restore()
 
 
-def scene(ctx, win):
+def scene(ctx, win,frame,screen_height):
     if not hasattr(win,'pix'):
         return
     pix = (win.greeter.image if win.view.get_selected()==1 else None) or win.pix
-    scale = max(WIDTH/pix.get_width(), HEIGHT/pix.get_height())
+    scale = max(WIDTH/pix.get_width(), screen_height/pix.get_height())
     ctx.save()
-    ctx.translate((WIDTH-scale*pix.get_width())/2,(HEIGHT-scale*pix.get_height())/2)
+    ctx.translate((WIDTH-scale*pix.get_width())/2,(screen_height-scale*pix.get_height())/2)
     ctx.scale(scale,scale)
     Gdk.cairo_set_source_pixbuf(ctx,pix,0,0)
     ctx.paint()
     ctx.restore()
 
+
+    if frame:
+        draft = win.draft.get_active()
+        paint_live(ctx,frame,WIDTH,screen_height,draft)
+        if not draft:
+            return
 
     def ink(color, alpha=1):
         ctx.set_source_rgba(*(v/255 for v in bytes.fromhex(color[1:])),alpha)
@@ -131,7 +163,7 @@ def scene(ctx, win):
     if opt['bar']:
         c = parts.palette(opt,'bar',c)
     h = opt['height']*.56 if opt['bar'] else 25
-    y = HEIGHT-5-h if opt['bar'] and opt['position']=='bottom' else 5
+    y = screen_height-5-h if opt['bar'] and opt['position']=='bottom' else 5
     panel(5,y,590,h,opt['radius']*.6 if opt['bar'] else 3,c['base'])
     if opt['bar'] and ed['layout']:
         size = min(h*.65,ed['size']*.64)
@@ -139,7 +171,7 @@ def scene(ctx, win):
         ctx.set_font_size(size)
         gap = 5+ed['spacing']*.45
         for side,start,stop,align in [('left',13,158,0),('center',160,273,.5),('right',275,587,1)]:
-            items = [(key,parts.sample(key,ed)) for key in ed['layout'][side]]
+            items = [(key,parts.sample(key,ed,win.stream.data)) for key in ed['layout'][side]]
             widths = []
             sizes = []
             pads = []
@@ -164,19 +196,23 @@ def scene(ctx, win):
         label(18,y+h/2+4,'1    2    3      Files',c['lavender'])
         label(265,y+h/2+4,'Now playing',c['text'])
         label(446,y+h/2+4,'Wi-Fi    86%    18:42',c['blue'])
-    ctx.translate(0, HEIGHT/2 - 148)
+    ctx.translate(0, screen_height/2 - 148)
     if win.view.get_selected() >= 2:
         i = win.view.get_selected()-2
         key = parts.PANELS[i]
         colors = parts.palette(opt,key,arch.colors(*opt['palette']))
-        panel(182,76,236,144,12,colors['base'])
-        label(200,104,['Wi-Fi','Battery','Notifications'][i],colors['text'],15)
-        panel(376,93,24,12,6,colors['lavender'])
-        panel(390,95,8,8,4,colors['base'])
-        panel(196,120,208,40,6,colors['text'],.10)
-        label(208,144,['Home   ·   Connected','86%   ·   Charging','Download complete'][i],colors['text'],12)
-        panel(196,174,170 if i==1 else 208,4,2,colors['lavender'])
-        label(200,201,['Available networks','Power settings','Clear all'][i],colors['text'])
+        lines = win.stream.data.get(key,['Reading device status…']) if i<2 else ['Notification preview','Clear all']
+        top = 148-(68+len(lines)*23)/2
+        panel(156,top,288,68+len(lines)*23,12,colors['base'])
+        label(174,top+25,['Wi-Fi','Battery','Notifications'][i],colors['text'],15)
+        panel(174,top+36,250,3,1,colors['lavender'])
+        for n,line in enumerate(lines):
+            line = ' '.join(line.split())
+            while len(line)>1 and len(line)>36:
+                line = line[:35]+'…'
+            label(174,top+60+n*23,line,colors['text'],11)
+        return
+    if frame:
         return
     menus = arch.colors(*opt['palette']) if opt['menus'] else arch.colors(3,True,accent)
     if opt['windows']:

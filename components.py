@@ -108,6 +108,7 @@ def panels(src, options, defaults):
     background-color: {accent};
 }}
 {layer} .network-card.active label, {layer} button:hover label {{ color: {base}; }}
+{layer} .half-circle-bar, {layer} .combined-battery-icon, {layer} .battery-icon,
 {layer} .battery-level, {layer} .combined-battery-level {{ color: {accent}; }}
 """
     return src
@@ -142,10 +143,17 @@ def notifications(src,c):
 """
 
 
-def sample(key,ed):
+def sample(key,ed,data=None):
+    data = data or {}
     if key in CLOCKS:
-        text = datetime(2026,12,27,18,42,16).strftime(ed['clocks'].get(key,CLOCKS[key][0]))
+        text = datetime.now().strftime(ed['clocks'].get(key,CLOCKS[key][0]))
     else:
         text = {'cpu':'12%','memory':'40%','disk':'52%','battery':'86%','custom/language':'EN',
                 'group/volume':'65%','hyprland/workspaces':'1 2 3'}.get(key,'')
+    if key in ('cpu','memory','disk','group/volume'):
+        text = data.get(key,'—')
+    if key=='battery':
+        text = str(data['percent'])+'%' if data.get('percent') is not None else '—'
+    if key=='custom/connectivity' and data.get('strength') is not None:
+        text = 'Wi-Fi '+str(data['strength'])+'%'
     return (ed['icons'].get(key,'')+' '+text).strip() or NAMES.get(key,key)

@@ -33,6 +33,7 @@ class Integration(unittest.TestCase):
             with patch.object(tint,'CONF',root/'hypr/hyprpaper.conf'),patch.object(arch,'reload_bar',return_value=True),patch.object(tint.Tint,'panel_status',return_value=''):
                 win = tint.Tint(app)
                 ed = win.editor
+                win.position.set_selected(1)
                 ed.module.set_selected(ed.keys.index('battery'))
                 ed.side.set_selected(0)
                 ed.shift(-1)
@@ -67,6 +68,10 @@ class Integration(unittest.TestCase):
                 self.assertIn('#battery { font-size: 19px; }',(root/arch.STYLE).read_text())
                 self.assertIn('#battery { padding: 0 7px; }',(root/arch.STYLE).read_text())
                 self.assertIn('Noto Sans',(root/arch.STYLE).read_text())
+                if arch.ANCHORS in originals:
+                    anchors = json.loads((root/arch.ANCHORS).read_text())
+                    for name in ('network','battery','bluetooth'):
+                        self.assertEqual(anchors[name]['anchor'],'bottom-right')
                 self.assertIn('#115588',(root/arch.L1).read_text())
                 self.assertIn('#882299',(root/arch.L1).read_text())
                 self.assertIn('#445566',(root/arch.SWAY).read_text())

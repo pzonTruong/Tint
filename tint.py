@@ -14,6 +14,7 @@ from gi.repository import Gtk, Gdk, Gio, GdkPixbuf, GLib
 import arch
 import preview
 import editor
+import live
 
 HERE = Path(__file__).resolve().parent
 CONF = Path(GLib.get_user_config_dir()) / 'hypr/hyprpaper.conf'
@@ -130,6 +131,16 @@ class Tint(Gtk.ApplicationWindow):
         self.view = Gtk.DropDown.new_from_strings(['Desktop', 'Sunrise login', 'Wi-Fi', 'Battery', 'Notifications'])
         self.choose_button = button('Choose image…',self.choose)
         row('Preview',self.view,self.choose_button)
+        self.live = Gtk.ToggleButton(label='Live desktop')
+        self.live.set_tooltip_text('Capture the monitor running Tint in memory until switched off')
+        self.draft = Gtk.CheckButton(label='Show edits',sensitive=False)
+        self.draft.set_tooltip_text('Composite live windows over the draft wallpaper and taskbar')
+        self.panel_button = button('Open panel',self.open_panel)
+        self.panel_button.set_visible(False)
+        self.capture_row = Gtk.Box(spacing=8)
+        for child in (self.live,self.draft,self.panel_button):
+            self.capture_row.append(child)
+        left.append(self.capture_row)
         self.picture = Gtk.DrawingArea(content_height=200,vexpand=True)
         self.picture.set_draw_func(preview.draw,self)
         left.append(self.picture)
@@ -179,6 +190,7 @@ class Tint(Gtk.ApplicationWindow):
         def tab(title):
             return card(groups,{'Arch-Btw':'Windows and menus','Style':'Taskbar style',
                                 'Layout':'Components','Panels':'Popups and notifications'}.get(title,title))
+        groups.append(button('Check Arch-Btw dependencies',self.check_packages))
         page = tab('Waybar')
         root = CONF.parent.parent
         self.bar = Gtk.Switch(valign=Gtk.Align.CENTER)
@@ -230,6 +242,9 @@ class Tint(Gtk.ApplicationWindow):
         self.apply = button('Apply desktop',lambda *_:self.apply_login() if self.on_login() else self.run(False))
         self.apply.add_css_class('suggested-action')
         row('',self.restore,self.apply_arch,self.apply)
+        self.stream = live.Stream(self)
+        self.live.connect('toggled',self.live_changed)
+        self.draft.connect('toggled',lambda *_:self.picture.queue_draw())
         self.stack.connect('notify::visible-child-name',self.section_changed)
         self.view.connect('notify::selected',self.preview_changed)
 
@@ -279,11 +294,57 @@ class Tint(Gtk.ApplicationWindow):
                     height=self.height.get_value_as_int(), radius=self.radius.get_value_as_int(),
                     rounding=self.rounding.get_value_as_int())
 
+    def live_changed(self,*_):
+        enabled = self.live.get_active()
+        self.draft.set_sensitive(enabled)
+        self.stream.clear()
+        if enabled:
+            self.status.set_text('Live monitor · Tint is masked. Frames stay in memory.')
+            self.stream.poll()
+        else:
+            self.status.set_text('Screen capture off · Design preview')
+
+    def check_packages(self,*_):
+        try:
+            report = live.dependencies(CONF.parent.parent)
+        except (OSError,subprocess.SubprocessError):
+            report = 'Could not query pacman.'
+        dialog = Gtk.Window(transient_for=self,modal=True,title='Arch-Btw dependencies',
+                            default_width=530,default_height=480)
+        scroll = Gtk.ScrolledWindow()
+        label = Gtk.Label(label=report,wrap=True,selectable=True,xalign=0,yalign=0,
+                          margin_top=18,margin_bottom=18,margin_start=18,margin_end=18)
+        scroll.set_child(label)
+        dialog.set_child(scroll)
+        dialog.present()
+
+    def open_panel(self,*_):
+        import shutil
+        key = {2:'network',3:'battery',4:'notifications'}.get(self.view.get_selected())
+        if not key:
+            return
+        if self.live.get_active():
+            self.draft.set_active(False)
+        try:
+            if key=='notifications':
+                live.command('swaync-client','--toggle-panel','--skip-wait')
+            elif shutil.which('l1p0-menus'):
+                live.command('l1p0-menus','--toggle',key)
+            elif key=='network':
+                subprocess.Popen(['nm-connection-editor'])
+            else:
+                self.status.set_text(' · '.join(self.stream.data.get('battery',['UPower unavailable'])))
+        except (OSError,subprocess.SubprocessError):
+            self.status.set_text('Check that '+('SwayNC' if key=='notifications' else 'L1p0-Menus')+' is running.')
+
     def on_login(self):
         return self.stack.get_visible_child_name() == 'login'
 
     def section_changed(self,*_):
         active = self.on_login()
+        if active:
+            self.live.set_active(False)
+        self.capture_row.set_visible(not active)
         self.view.set_selected(1 if active else 0)
         self.apply.set_label('Apply login screen' if active else 'Apply desktop')
         self.restore.set_label('Restore login' if active else 'Restore desktop')
@@ -293,6 +354,10 @@ class Tint(Gtk.ApplicationWindow):
 
     def preview_changed(self,*_):
         view = self.view.get_selected()
+        self.panel_button.set_visible(view in (2,3,4))
+        if view >= 2 and self.live.get_active():
+            self.draft.set_active(True)
+        self.stream.last = 0
         if (view==1) != self.on_login():
             self.stack.set_visible_child_name('login' if view==1 else 'desktop')
             self.view.set_selected(view)
@@ -358,7 +423,15 @@ class Tint(Gtk.ApplicationWindow):
     def panel_status(self,commit):
         notes = []
         if arch.L1 in commit.panels:
-            notes.append('Reopen L1p0 menus or restart them to refresh.')
+            try:
+                live.command('l1p0-menus','--reload-css')
+            except (OSError,subprocess.SubprocessError):
+                notes.append('Start L1p0-Menus to load the saved colors.')
+        if arch.ANCHORS in commit.panels:
+            try:
+                live.command('l1p0-menus','--reload-config')
+            except (OSError,subprocess.SubprocessError):
+                notes.append('Reopen L1p0-Menus to refresh its position.')
         if arch.SWAY in commit.panels:
             try:
                 subprocess.run(['swaync-client','--reload-css','--skip-wait'],check=True,
