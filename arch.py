@@ -1,5 +1,6 @@
 """Reversible edits for the Arch-Btw configuration layout."""
 import json
+import components as parts
 import os
 import re
 import subprocess
@@ -11,7 +12,9 @@ POPUP = 'waybar-custom/popup.css'
 ROFI = 'rofi/super-r.rasi'
 ALT = 'rofi/alt-tab.rasi'
 LUA = 'hypr/hyprland.lua'
-FILES = [STYLE, BAR, POPUP, ROFI, ALT, LUA]
+L1 = 'l1p0-menu/style.css'
+SWAY = 'swaync/style.css'
+FILES = [STYLE, BAR, POPUP, ROFI, ALT, LUA, L1, SWAY]
 PRESETS = ['Match appearance', 'Midnight', 'Porcelain', 'Arch pastel']
 
 
@@ -36,6 +39,13 @@ def colors(preset, dark, accent):
 
 def edit(name, src, options):
     c = colors(*options['palette'])
+    if name == L1:
+        return parts.panels(src,options,c)
+    if name == SWAY:
+        return parts.notifications(src,parts.palette(options,'notifications',c))
+    ed = options.get('editor')
+    if name == STYLE:
+        c = parts.palette(options,'bar',c)
     def change(pattern, replacement):
         nonlocal src
         src, n = re.subn(pattern, lambda m:m[1]+str(replacement), src, flags=re.M)
@@ -64,10 +74,18 @@ def edit(name, src, options):
         for rgb, key in [('60, 55, 73','base'),('73, 68, 87','base'),
                          ('62, 57, 75','hover'),('238, 230, 214','text')]:
             src = src.replace('rgba('+rgb+',', 'rgba('+', '.join(map(str,bytes.fromhex(c[key][1:])))+',')
+    if ed and name == BAR:
+        return parts.config(src,ed)
+    if ed and name == STYLE:
+        return parts.styles(src,ed)
     return src
 
 
 def replace(path, data):
+    if data is None:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
         f.write(data.encode())
         os.fchmod(f.fileno(), path.stat().st_mode & 0o777 if path.exists() else 0o600)
@@ -80,12 +98,16 @@ def plan(root, options=None):
     updates = {}
     for name in FILES:
         enabled = options and options['bar' if name in (STYLE,BAR) else 'windows' if name == LUA else 'menus']
+        if name == L1:
+            enabled = options and (options.get('network') or options.get('battery'))
+        elif name == SWAY:
+            enabled = options and options.get('notifications')
         if not enabled and name not in saved:
             continue
         path = root/name
-        if path.is_symlink() or not path.is_file():
+        if path.is_symlink() or (not path.is_file() and (name != SWAY or path.exists())):
             raise ValueError(f'Expected a regular Arch-Btw file at {path}')
-        current = path.read_text()
+        current = path.read_text() if path.exists() else None
         original, previous = saved.get(name, [current,current])
         if previous != current:
             raise ValueError(f'{name} changed outside Tint. Back up your edits and check {state}.')
@@ -101,7 +123,7 @@ def plan(root, options=None):
         done = []
         try:
             for path,(old,new) in updates.items():
-                if path.read_text() != old:
+                if path.is_symlink() or (path.read_text() if path.exists() else None) != old:
                     raise ValueError(f'{path} changed during Apply')
                 replace(path,new)
                 done.append(path)
@@ -114,6 +136,7 @@ def plan(root, options=None):
                 replace(path,updates[path][0])
             raise
         return any(root/name in updates for name in (STYLE,BAR))
+    commit.panels = {name for name in (L1,SWAY) if root/name in updates}
     return commit
 
 

@@ -13,6 +13,7 @@ from gi.repository import Gtk, Gdk, Gio, GdkPixbuf, GLib
 
 import arch
 import preview
+import editor
 
 HERE = Path(__file__).resolve().parent
 CONF = Path(GLib.get_user_config_dir()) / 'hypr/hyprpaper.conf'
@@ -112,12 +113,12 @@ class Tint(Gtk.ApplicationWindow):
             b.connect('clicked', fn)
             return b
 
-        self.view = Gtk.DropDown.new_from_strings(['Desktop', 'Sunrise login'])
+        self.view = Gtk.DropDown.new_from_strings(['Desktop', 'Sunrise login', 'Wi-Fi', 'Battery', 'Notifications'])
         row('Live preview · simulation', self.view, button('Choose image…', self.choose))
         self.picture = Gtk.DrawingArea(content_height=260, vexpand=True)
         self.picture.set_draw_func(preview.draw, self)
         box.append(self.picture)
-        tabs = Gtk.Notebook()
+        tabs = Gtk.Notebook(scrollable=True)
         box.append(tabs)
 
         def tab(title):
@@ -178,7 +179,10 @@ class Tint(Gtk.ApplicationWindow):
             self.position.set_selected(int(opt['position']=='bottom'))
             for key in ('height','radius','rounding'):
                 getattr(self,key).set_value(opt[key])
+        self.editor = editor.Editor(self,root,managed,opt if prefs.exists() else {},tab)
         page = box
+        tabs.connect('switch-page',lambda _tabs,_page,index:
+                     self.view.set_selected(0) if index in (1,2,3,4) else None)
         self.sync = Gtk.Switch(valign=Gtk.Align.CENTER)
         row('Also update Sunrise login for all users', self.sync)
         self.status = Gtk.Label(wrap=True, max_width_chars=48, xalign=0)
@@ -214,7 +218,8 @@ class Tint(Gtk.ApplicationWindow):
     def options(self):
         rgba = self.color.get_rgba()
         color = '#' + bytes(round(c*255) for c in (rgba.red,rgba.green,rgba.blue)).hex()
-        return dict(bar=self.bar.get_active(), windows=self.windows.get_active(),
+        return dict(editor=self.editor.ed,**{k:b.get_active() for k,b in self.editor.switches.items()},
+                    bar=self.bar.get_active(), windows=self.windows.get_active(),
                     menus=self.menus.get_active(), auto=self.auto.get_active(),
                     palette=[self.preset.get_selected(),bool(self.mode.get_selected()),color],
                     position=['top','bottom'][self.position.get_selected()],
@@ -258,6 +263,20 @@ class Tint(Gtk.ApplicationWindow):
         except Exception as e:
             self.status.set_text(str(e))
 
+    def panel_status(self,commit):
+        notes = []
+        if arch.L1 in commit.panels:
+            notes.append('Reopen L1p0 menus or restart them to refresh.')
+        if arch.SWAY in commit.panels:
+            try:
+                subprocess.run(['swaync-client','--reload-css','--skip-wait'],check=True,
+                               timeout=2,capture_output=True)
+            except (OSError,subprocess.SubprocessError):
+                notes.append('Restart SwayNC to load its new style.')
+            else:
+                notes.append('Restart SwayNC if the stylesheet path changed.')
+        return ''.join(' '+note for note in notes)
+
     def run(self, restore, arch_only=False):
         state = CONF.with_name('tint-settings.json')
         try:
@@ -268,18 +287,18 @@ class Tint(Gtk.ApplicationWindow):
                 CONF.parent.mkdir(parents=True, exist_ok=True)
                 changed = commit()
                 arch.replace(prefs,json.dumps(options))
-                self.status.set_text('Arch-Btw applied.' if not changed or arch.reload_bar()
-                                     else 'Arch-Btw saved. Restart Waybar with Super+Shift+B.')
+                self.status.set_text(('Arch-Btw applied.' if not changed or arch.reload_bar()
+                                     else 'Arch-Btw saved. Restart Waybar with Super+Shift+B.') + self.panel_status(commit))
                 return
             if restore:
                 if not state.exists() and CONF.with_name('tint-arch.json').exists():
                     changed = commit()
                     prefs.unlink(missing_ok=True)
-                    for toggle in (self.bar,self.windows,self.menus):
+                    for toggle in (self.bar,self.windows,self.menus,*self.editor.switches.values()):
                         toggle.set_active(False)
                     if changed:
                         arch.reload_bar()
-                    self.status.set_text('Arch-Btw restored.')
+                    self.status.set_text('Arch-Btw restored.' + self.panel_status(commit))
                     return
                 if not state.exists():
                     raise ValueError('No desktop backup yet.')
@@ -318,13 +337,13 @@ class Tint(Gtk.ApplicationWindow):
             changed = commit()
             if restore:
                 prefs.unlink(missing_ok=True)
-                for toggle in (self.bar,self.windows,self.menus):
+                for toggle in (self.bar,self.windows,self.menus,*self.editor.switches.values()):
                     toggle.set_active(False)
             else:
                 arch.replace(prefs,json.dumps(options))
             if changed and not arch.reload_bar():
                 message += ' Restart Waybar with Super+Shift+B.'
-            self.status.set_text(message)
+            self.status.set_text(message + self.panel_status(commit))
         except Exception as e:
             self.status.set_text(str(e))
 

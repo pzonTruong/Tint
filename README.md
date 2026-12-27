@@ -9,7 +9,7 @@ Download the package and SHA256SUMS from [Releases](https://github.com/pzonTruon
 
 ```sh
 sha256sum -c SHA256SUMS
-sudo pacman -U ./tint-gtk-0.1.1-1-any.pkg.tar.zst
+sudo pacman -U ./tint-gtk-0.2.0-1-any.pkg.tar.zst
 ```
 
 Open **Tint** from the app launcher or run `tint-gtk`. If you installed a local launcher via Arch-Btw, it may take precedence. Use `tint-gtk` to run the packaged version. Run `sudo pacman -R tint-gtk` to uninstall. Restore your settings first if desired.
@@ -42,7 +42,22 @@ Use **Apply Arch-Btw only** to leave wallpaper, GTK and SDDM alone.
 **Apply all** includes every enabled group. Turning off a previously applied
 group and applying again restores that group.
 
-Switch the live preview between Desktop and Sunrise login. These are scaled
+**Style** sets the bar font, text size, app icon size, spacing, background,
+text and accent. **Layout** selects an existing component. Choose Left,
+Center, Right or Hidden, then use the arrows to reorder it. Paste a glyph or
+short label into the icon field. Clear it to restore dynamic icons. The Apps
+and Timers groups keep their original icons. Time and date have separate
+format menus. Layout editing uses the stock Arch-Btw JSON configuration.
+Keep the .jsonc file free of comments and trailing commas.
+
+**Panels** controls Wi-Fi and battery in L1p0-Menus and notifications in
+SwayNC. Each switch is independent. Choose custom background, text and
+accent colors or use Palette to follow the selected theme. Reopen L1p0
+menus after applying. Restart SwayNC when switching between the system
+stylesheet and a new user stylesheet. Signing out and back in refreshes both.
+The NetworkManager fallback dialog does not use L1p0 styles.
+
+Switch the live preview between Desktop, Sunrise login and the three panels. These are scaled
 illustrations with sample labels. They show proposed changes even when login
 sync is off. They do not render actual Qt, GTK themes or icon packs.
 

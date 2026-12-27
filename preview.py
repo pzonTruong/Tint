@@ -2,6 +2,7 @@
 import math
 from gi.repository import Gdk
 import arch
+import components as parts
 
 
 WIDTH = 600
@@ -62,7 +63,7 @@ def scene(ctx, win):
 
     opt = win.options()
     dark, accent = opt['palette'][1:]
-    if win.view.get_selected():
+    if win.view.get_selected() == 1:
         panel(0,0,WIDTH,HEIGHT,0,'#101938',.14)
         ctx.translate(0, HEIGHT/2 - 140)
         panel(46,70,148,140,0,'#13102b',.79)
@@ -95,16 +96,49 @@ def scene(ctx, win):
         ctx.stroke()
         return
     c = arch.colors(*(opt['palette'] if opt['bar'] else (3,True,accent)))
+    ed = opt['editor']
+    if opt['bar']:
+        c = parts.palette(opt,'bar',c)
     h = opt['height']*.56 if opt['bar'] else 25
     y = HEIGHT-5-h if opt['bar'] and opt['position']=='bottom' else 5
     panel(5,y,590,h,opt['radius']*.6 if opt['bar'] else 3,c['base'])
-    for dx in (0,6):
-        for dy in (-5,1):
-            panel(16+dx,y+h/2+dy,4,4,1,c['lavender'])
-    label(37,y+h/2+4,'1    2    3      Files',c['lavender'])
-    label(265,y+h/2+4,'Now playing',c['text'])
-    label(446,y+h/2+4,'Wi-Fi    86%    18:42',c['blue'])
+    if opt['bar'] and ed['layout']:
+        size = min(h*.65,ed['size']*.64)
+        ctx.select_font_face(ed['font'])
+        ctx.set_font_size(size)
+        gap = 5+ed['spacing']*.45
+        for side,start,stop,align in [('left',13,158,0),('center',160,273,.5),('right',275,587,1)]:
+            items = [(key,parts.sample(key,ed)) for key in ed['layout'][side]]
+            widths = [ctx.text_extents(text).x_advance for key,text in items]
+            total = sum(widths)+gap*max(0,len(items)-1)
+            zoom = min(1,(stop-start)/max(1,total))
+            ctx.save()
+            ctx.translate(start+(stop-start-total*zoom)*align,y+h/2)
+            ctx.scale(zoom,zoom)
+            x = 0
+            for (key,text),w in zip(items,widths):
+                default = c['lavender'] if key in ('custom/launcher','clock#time','cpu') else c['text']
+                label(x,size*.34,text,ed['tints'].get(key,default),size,ed['font'])
+                x += w+gap
+            ctx.restore()
+    else:
+        label(18,y+h/2+4,'1    2    3      Files',c['lavender'])
+        label(265,y+h/2+4,'Now playing',c['text'])
+        label(446,y+h/2+4,'Wi-Fi    86%    18:42',c['blue'])
     ctx.translate(0, HEIGHT/2 - 148)
+    if win.view.get_selected() >= 2:
+        i = win.view.get_selected()-2
+        key = parts.PANELS[i]
+        colors = parts.palette(opt,key,arch.colors(*opt['palette']))
+        panel(182,76,236,144,12,colors['base'])
+        label(200,104,['Wi-Fi','Battery','Notifications'][i],colors['text'],15)
+        panel(376,93,24,12,6,colors['lavender'])
+        panel(390,95,8,8,4,colors['base'])
+        panel(196,120,208,40,6,colors['text'],.10)
+        label(208,144,['Home   ·   Connected','86%   ·   Charging','Download complete'][i],colors['text'],12)
+        panel(196,174,170 if i==1 else 208,4,2,colors['lavender'])
+        label(200,201,['Available networks','Power settings','Clear all'][i],colors['text'])
+        return
     menus = arch.colors(*opt['palette']) if opt['menus'] else arch.colors(3,True,accent)
     if opt['windows']:
         panel(98,83,246,124,opt['rounding']*.6,arch.colors(*opt['palette'])['lavender'])

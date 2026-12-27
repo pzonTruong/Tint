@@ -1,11 +1,11 @@
 pkgname=tint-gtk
-pkgver=0.1.1
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="Native GTK 4 appearance editor for Hyprland, Arch-Btw and Sunrise SDDM"
 arch=('any')
 url="https://github.com/pzonTruong/Tint"
 depends=('python' 'python-gobject' 'python-cairo' 'gtk4>=4.10' 'gsettings-desktop-schemas>=47' 'hyprland' 'hyprpaper>=0.8' 'procps-ng')
-optdepends=('polkit: authorize Sunrise login changes' 'sddm: login customization with the Sunrise theme' 'waybar: Arch-Btw taskbar customization' 'rofi: Arch-Btw launcher styling')
+optdepends=('swaync: notification styling' 'polkit: authorize Sunrise login changes' 'sddm: login customization with the Sunrise theme' 'waybar: Arch-Btw taskbar customization' 'rofi: Arch-Btw launcher styling')
 makedepends=('desktop-file-utils')
 options=('!debug')
 
@@ -17,7 +17,7 @@ check() {
 
 package() {
     cd "$startdir"
-    install -Dm644 -t "$pkgdir/usr/lib/$pkgname" tint.py arch.py preview.py login.py demo.png
+    install -Dm644 -t "$pkgdir/usr/lib/$pkgname" tint.py arch.py editor.py components.py preview.py login.py demo.png
     install -Dm755 packaging/tint-gtk "$pkgdir/usr/bin/tint-gtk"
     install -Dm644 packaging/tint.desktop "$pkgdir/usr/share/applications/tint.desktop"
     install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/scalable/apps" packaging/*.svg
