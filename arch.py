@@ -1,0 +1,121 @@
+"""Reversible edits for the Arch-Btw configuration layout."""
+import json
+import os
+import re
+import subprocess
+import tempfile
+
+STYLE = 'waybar-custom/style.css'
+BAR = 'waybar-custom/config.jsonc'
+POPUP = 'waybar-custom/popup.css'
+ROFI = 'rofi/super-r.rasi'
+ALT = 'rofi/alt-tab.rasi'
+LUA = 'hypr/hyprland.lua'
+FILES = [STYLE, BAR, POPUP, ROFI, ALT, LUA]
+PRESETS = ['Match appearance', 'Midnight', 'Porcelain', 'Arch pastel']
+
+
+def mix(a, b, ratio):
+    return '#' + bytes(round(x*(1-ratio)+y*ratio) for x,y in
+                       zip(bytes.fromhex(a[1:]), bytes.fromhex(b[1:]))).hex()
+
+
+def colors(preset, dark, accent):
+    dark = [dark, True, False, True][preset]
+    base = ['#202331' if dark else '#f6f5fc', '#111827', '#fffaf3', '#494457'][preset]
+    text = '#f7f5ff' if dark else '#222334'
+    focus = mix(accent, text, .36)
+    hover = mix(base, text, .14)
+    border = mix(base, text, .38)
+    if preset == 3:
+        text, focus, hover, border = '#eee6d6', '#d1c8db', '#5e566b', '#756d80'
+    return dict(base=base, text=text, lavender=focus, hover=hover, border=border,
+                blue='#b9d5df' if dark else '#14627a', green='#c4d8c0' if dark else '#236037',
+                amber='#e3cb9d' if dark else '#894900', rose='#ddb8bf' if dark else '#9b2743')
+
+
+def edit(name, src, options):
+    c = colors(*options['palette'])
+    def change(pattern, replacement):
+        nonlocal src
+        src, n = re.subn(pattern, lambda m:m[1]+str(replacement), src, flags=re.M)
+        if n != 1:
+            raise ValueError(f'Unrecognized Arch-Btw layout in {name}')
+    if name == STYLE:
+        for key, value in c.items():
+            change(r'^(@define-color '+key+r'\s+)[^;]+', value)
+        change(r'(window#waybar\s*\{[^}]*?border-radius:\s*)\d+', options['radius'])
+    elif name == BAR:
+        change(r'^(\s*"position":\s*)"[^"]+"', json.dumps(options['position']))
+        change(r'^(\s*"height":\s*)\d+', options['height'])
+        change(r'^(\s*)"margin-(?:top|bottom)"', '"margin-'+options['position']+'"')
+    elif name == LUA:
+        change(r'^(\s*active_border\s*=\s*\{ colors = \{)[^}]+',
+               f'"rgba({c["lavender"][1:]}ff)", "rgba({c["blue"][1:]}ff)"')
+        change(r'^(\s*inactive_border\s*=\s*)"[^"]+"', f'"rgba({c["border"][1:]}ff)"')
+        change(r'^(\s*rounding\s*=\s*)\d+', options['rounding'])
+    else:
+        mapping = {'#eee6d6':'text','#3e394b':'base','#494457':'base','#534d61':'hover',
+                   '#655d75':'hover','#756d80':'border','#a89ab7':'border','#afa4bc':'text',
+                   '#b9d5df':'blue','#d1c8db':'lavender','#ffc2cd':'rose'}
+        if '#eee6d6' not in src:
+            raise ValueError('Unrecognized Arch-Btw colors in '+name)
+        src = re.sub('|'.join(mapping), lambda m:c[mapping[m[0]]], src)
+        for rgb, key in [('60, 55, 73','base'),('73, 68, 87','base'),
+                         ('62, 57, 75','hover'),('238, 230, 214','text')]:
+            src = src.replace('rgba('+rgb+',', 'rgba('+', '.join(map(str,bytes.fromhex(c[key][1:])))+',')
+    return src
+
+
+def replace(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        f.write(data.encode())
+        os.fchmod(f.fileno(), path.stat().st_mode & 0o777 if path.exists() else 0o600)
+    os.replace(f.name, path)
+
+
+def plan(root, options=None):
+    state = root/'hypr/tint-arch.json'
+    saved = json.loads(state.read_text()) if state.exists() else {}
+    updates = {}
+    for name in FILES:
+        enabled = options and options['bar' if name in (STYLE,BAR) else 'windows' if name == LUA else 'menus']
+        if not enabled and name not in saved:
+            continue
+        path = root/name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f'Expected a regular Arch-Btw file at {path}')
+        current = path.read_text()
+        original, previous = saved.get(name, [current,current])
+        if previous != current:
+            raise ValueError(f'{name} changed outside Tint. Back up your edits and check {state}.')
+        new = edit(name,original,options) if enabled else original
+        if enabled:
+            saved[name] = [original,new]
+        else:
+            del saved[name]
+        if new != current:
+            updates[path] = (current,new)
+
+    def commit():
+        done = []
+        try:
+            for path,(old,new) in updates.items():
+                if path.read_text() != old:
+                    raise ValueError(f'{path} changed during Apply')
+                replace(path,new)
+                done.append(path)
+            if saved:
+                replace(state,json.dumps(saved))
+            else:
+                state.unlink(missing_ok=True)
+        except Exception:
+            for path in reversed(done):
+                replace(path,updates[path][0])
+            raise
+        return any(root/name in updates for name in (STYLE,BAR))
+    return commit
+
+
+def reload_bar():
+    return subprocess.run(['pkill','-USR2','-u',str(os.getuid()),'-x','waybar']).returncode == 0

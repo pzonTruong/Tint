@@ -11,6 +11,9 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('GdkPixbuf', '2.0')
 from gi.repository import Gtk, Gdk, Gio, GdkPixbuf, GLib
 
+import arch
+import preview
+
 HERE = Path(__file__).resolve().parent
 CONF = Path(GLib.get_user_config_dir()) / 'hypr/hyprpaper.conf'
 BACKUP = CONF.with_suffix('.conf.tint-original')
@@ -86,30 +89,47 @@ def installed(folder, marker):
 
 class Tint(Gtk.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title='Tint', default_width=490, resizable=False)
+        super().__init__(application=app, title='Tint', default_width=620, default_height=730)
         self.settings = Gio.Settings.new('org.gnome.desktop.interface')
         get = self.settings.get_string
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         for side in ('start','end','top','bottom'):
             getattr(box,'set_margin_'+side)(18)
-        self.set_child(box)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        scroll.set_child(box)
+        self.set_child(scroll)
+        page = box
 
         def row(label, *items):
             line = Gtk.Box(spacing=8)
             line.append(Gtk.Label(label=label, xalign=0, hexpand=True))
             for item in items:
                 line.append(item)
-            box.append(line)
+            page.append(line)
 
         def button(label, fn):
             b = Gtk.Button(label=label)
             b.connect('clicked', fn)
             return b
 
-        self.picture = Gtk.Picture(height_request=174, content_fit=Gtk.ContentFit.COVER)
+        self.view = Gtk.DropDown.new_from_strings(['Desktop', 'Sunrise login'])
+        row('Live preview · simulation', self.view, button('Choose image…', self.choose))
+        self.picture = Gtk.DrawingArea(content_height=260)
+        self.picture.set_draw_func(preview.draw, self)
         box.append(self.picture)
+        tabs = Gtk.Notebook()
+        box.append(tabs)
+
+        def tab(title):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+            for side in ('start','end','top','bottom'):
+                getattr(page,'set_margin_'+side)(10)
+            tabs.append_page(page,Gtk.Label(label=title))
+            return page
+
+        page = tab('Appearance')
         self.auto = Gtk.Switch(active=True, valign=Gtk.Align.CENTER)
-        row('Match wallpaper', self.auto, button('Choose image…', self.choose))
+        row('Match wallpaper', self.auto)
         self.mode = Gtk.DropDown.new_from_strings(['Light','Dark'])
         self.color = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(with_alpha=False))
         row('Appearance', self.mode, self.color)
@@ -121,17 +141,85 @@ class Tint(Gtk.ApplicationWindow):
         row('GTK theme', self.theme)
         row('Icons', self.icons)
         row('Interface font', self.font)
-        box.append(Gtk.Separator())
+        page = tab('Waybar')
+        root = CONF.parent.parent
+        self.bar = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self.preset = Gtk.DropDown.new_from_strings(arch.PRESETS)
+        self.position = Gtk.DropDown.new_from_strings(['Top','Bottom'])
+        self.height = Gtk.SpinButton.new_with_range(34,64,1)
+        self.radius = Gtk.SpinButton.new_with_range(0,30,1)
+        self.height.set_value(44)
+        self.radius.set_value(5)
+        row('Theme Arch-Btw taskbar', self.bar)
+        row('Shared palette',self.preset)
+        row('Position',self.position)
+        row('Height in pixels',self.height)
+        row('Corner radius',self.radius)
+        page = tab('Arch-Btw')
+        self.windows = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self.menus = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self.rounding = Gtk.SpinButton.new_with_range(0,30,1)
+        self.rounding.set_value(6)
+        row('Match Rofi, Alt+Tab and bar popups',self.menus)
+        row('Match Hyprland window borders',self.windows)
+        row('Window corner radius',self.rounding)
+        page.append(Gtk.Label(label='Uses the Waybar palette. Turn off a group and apply to restore it.',wrap=True))
+        saved = CONF.with_name('tint-arch.json')
+        managed = json.loads(saved.read_text()) if saved.exists() else {}
+        for toggle, name in [(self.bar,arch.STYLE),(self.windows,arch.LUA),(self.menus,arch.ROFI)]:
+            toggle.set_active(name in managed)
+            if not (root/name).is_file():
+                toggle.set_sensitive(False)
+                toggle.set_tooltip_text('Missing '+name)
+        prefs = CONF.with_name('tint-controls.json')
+        if prefs.exists():
+            opt = json.loads(prefs.read_text())
+            self.preset.set_selected(opt['palette'][0])
+            self.position.set_selected(int(opt['position']=='bottom'))
+            for key in ('height','radius','rounding'):
+                getattr(self,key).set_value(opt[key])
+        page = box
         self.sync = Gtk.Switch(valign=Gtk.Align.CENTER)
         row('Also update Sunrise login for all users', self.sync)
         self.status = Gtk.Label(wrap=True, max_width_chars=48, xalign=0)
         box.append(self.status)
-        apply = button('Apply', lambda *_:self.run(False))
+        apply = button('Apply all', lambda *_:self.run(False))
         apply.add_css_class('suggested-action')
         row('', button('Restore desktop', lambda *_:self.run(True)),
-            button('Restore login', lambda *_:self.restore_login()), apply)
+            button('Restore login', lambda *_:self.restore_login()),
+            button('Apply Arch-Btw only', lambda *_:self.run(False, True)), apply)
         self.auto.connect('notify::active', self.match)
+        for widget, prop in [(self.view,'selected'),(self.mode,'selected'),(self.color,'rgba'),
+                             (self.font,'font-desc'),(self.position,'selected'),(self.preset,'selected'),
+                             (self.height,'value'),(self.radius,'value'),(self.rounding,'value'),
+                             (self.bar,'active'),(self.menus,'active'),(self.windows,'active')]:
+            widget.connect('notify::'+prop, lambda *_:self.picture.queue_draw())
         self.load(HERE/'demo.png')
+        if CONF.exists():
+            match = re.search(r'(?m)^\s*path\s*=\s*(.+)$',CONF.read_text())
+            if match:
+                current = Path(match[1].strip()).expanduser()
+                if current.is_file():
+                    try:
+                        self.load(current)
+                    except GLib.Error:
+                        self.status.set_text('Could not read wallpaper. Showing demo image.')
+        if prefs.exists() and not opt.get('auto',True):
+            self.auto.set_active(False)
+            self.mode.set_selected(int(opt['palette'][1]))
+            rgba = Gdk.RGBA()
+            rgba.parse(opt['palette'][2])
+            self.color.set_rgba(rgba)
+
+    def options(self):
+        rgba = self.color.get_rgba()
+        color = '#' + bytes(round(c*255) for c in (rgba.red,rgba.green,rgba.blue)).hex()
+        return dict(bar=self.bar.get_active(), windows=self.windows.get_active(),
+                    menus=self.menus.get_active(), auto=self.auto.get_active(),
+                    palette=[self.preset.get_selected(),bool(self.mode.get_selected()),color],
+                    position=['top','bottom'][self.position.get_selected()],
+                    height=self.height.get_value_as_int(), radius=self.radius.get_value_as_int(),
+                    rounding=self.rounding.get_value_as_int())
 
     def choose(self, *_):
         dialog = Gtk.FileDialog(title='Choose wallpaper')
@@ -148,7 +236,7 @@ class Tint(Gtk.ApplicationWindow):
     def load(self, path):
         pix = GdkPixbuf.Pixbuf.new_from_file(str(path)).apply_embedded_orientation()
         self.pix = pix
-        self.picture.set_paintable(Gdk.Texture.new_for_pixbuf(pix))
+        self.picture.queue_draw()
         self.match()
         self.status.set_text(path.name+'  ·  Preview only until you apply')
 
@@ -170,10 +258,29 @@ class Tint(Gtk.ApplicationWindow):
         except Exception as e:
             self.status.set_text(str(e))
 
-    def run(self, restore):
+    def run(self, restore, arch_only=False):
         state = CONF.with_name('tint-settings.json')
         try:
+            options = self.options()
+            commit = arch.plan(CONF.parent.parent, None if restore else options)
+            prefs = CONF.with_name('tint-controls.json')
+            if arch_only:
+                CONF.parent.mkdir(parents=True, exist_ok=True)
+                changed = commit()
+                arch.replace(prefs,json.dumps(options))
+                self.status.set_text('Arch-Btw applied.' if not changed or arch.reload_bar()
+                                     else 'Arch-Btw saved. Restart Waybar with Super+Shift+B.')
+                return
             if restore:
+                if not state.exists() and CONF.with_name('tint-arch.json').exists():
+                    changed = commit()
+                    prefs.unlink(missing_ok=True)
+                    for toggle in (self.bar,self.windows,self.menus):
+                        toggle.set_active(False)
+                    if changed:
+                        arch.reload_bar()
+                    self.status.set_text('Arch-Btw restored.')
+                    return
                 if not state.exists():
                     raise ValueError('No desktop backup yet.')
                 values = json.loads(state.read_text())
@@ -183,8 +290,7 @@ class Tint(Gtk.ApplicationWindow):
                     CONF.unlink(missing_ok=True)
                 message = 'Desktop restored. Sign in again to reload the wallpaper.'
             else:
-                rgba = self.color.get_rgba()
-                color = '#' + bytes(round(c*255) for c in (rgba.red,rgba.green,rgba.blue)).hex()
+                color = options['palette'][2]
                 data = self.pix.save_to_bufferv('png', [], [])[1]
                 path = CONF.parent / 'tint-wallpaper.png'
                 old = CONF.read_text() if CONF.exists() else ''
@@ -209,6 +315,15 @@ class Tint(Gtk.ApplicationWindow):
                 if not self.settings.set_string(key,value):
                     raise ValueError('Cannot change '+key)
             Gio.Settings.sync()
+            changed = commit()
+            if restore:
+                prefs.unlink(missing_ok=True)
+                for toggle in (self.bar,self.windows,self.menus):
+                    toggle.set_active(False)
+            else:
+                arch.replace(prefs,json.dumps(options))
+            if changed and not arch.reload_bar():
+                message += ' Restart Waybar with Super+Shift+B.'
             self.status.set_text(message)
         except Exception as e:
             self.status.set_text(str(e))

@@ -5,19 +5,40 @@ Hyprpaper and the custom Sunrise SDDM theme.
 
 ## Run
 
-Install missing dependencies with `sudo pacman -S --needed python-gobject gtk4 gsettings-desktop-schemas hyprpaper polkit`.
+Install missing dependencies with `sudo pacman -S --needed python-gobject python-cairo gtk4 gsettings-desktop-schemas hyprpaper polkit`.
 Launch `./tint.py` as your normal desktop user. A running Hyprpaper session
 and a graphical polkit agent are needed for live refresh and login changes respectively.
 
 Choose an image to calculate a light or dark preference and accent. Turn off
 **Match wallpaper** to pick both manually. Choose an installed GTK theme,
-icon set and font, then press **Apply**. The preview shows the wallpaper.
+icon set and font, then press **Apply all**.
 Automatic matching runs when you select an image in Tint. It does not monitor
 external wallpaper changes.
 
 GTK preferences use org.gnome.desktop.interface. The desktop accent snaps
-to the closest supported preset. Apps may ignore some settings, especially
-Qt apps, Waybar and apps with custom styles. Tint leaves Hyprland borders alone.
+to the closest supported preset. Apps with their own styles may ignore GTK settings.
+
+## Arch-Btw
+
+Tint detects the [Arch-Btw](https://github.com/pzonTruong/arch-btw) layout in
+your XDG configuration directory. Start with the **Waybar** tab. Enable the
+taskbar switch, choose a palette and adjust the height, corners and position.
+The **Arch-Btw** tab optionally applies the same palette to Rofi, Alt+Tab,
+Waybar popups and Hyprland window borders. Window rounding is adjustable too.
+Use **Apply Arch-Btw only** to leave wallpaper, GTK and SDDM alone.
+**Apply all** includes every enabled group. Turning off a previously applied
+group and applying again restores that group.
+
+Switch the live preview between Desktop and Sunrise login. These are scaled
+illustrations with sample labels. They show proposed changes even when login
+sync is off. They do not render actual Qt, GTK themes or icon packs.
+
+Tint stores original and last applied text in `hypr/tint-arch.json` and
+preferences in `hypr/tint-controls.json`. It stops if a managed file changed
+externally. Back up manual edits and restore the last applied text before
+retrying. Restore groups before reinstalling Arch-Btw. Waybar reload uses
+SIGUSR2 for your Waybar processes. Reopen menus to refresh them. Older
+Arch-Btw popup scripts always open at the top until updated.
 
 ## Wallpaper and login
 
