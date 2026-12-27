@@ -32,7 +32,7 @@ def draw(area, ctx, width, height, win):
 def scene(ctx, win):
     if not hasattr(win,'pix'):
         return
-    pix = win.pix
+    pix = (win.greeter.image if win.view.get_selected()==1 else None) or win.pix
     scale = max(WIDTH/pix.get_width(), HEIGHT/pix.get_height())
     ctx.save()
     ctx.translate((WIDTH-scale*pix.get_width())/2,(HEIGHT-scale*pix.get_height())/2)
@@ -64,20 +64,51 @@ def scene(ctx, win):
     opt = win.options()
     dark, accent = opt['palette'][1:]
     if win.view.get_selected() == 1:
-        panel(0,0,WIDTH,HEIGHT,0,'#101938',.14)
-        ctx.translate(0, HEIGHT/2 - 140)
-        panel(46,70,148,140,0,'#13102b',.79)
-        for i,col in enumerate([accent,'#ffe6c1','#8ce9ee','#cebafa',accent]):
-            panel(46+i*29.6,70,29.6,2,0,col)
-        label(58,102,'18:42','#ffe6c1',23,'monospace')
-        label(143,99,'SUN','#8ce9ee',10)
-        for i,title in enumerate(['>  user','>  •••••••     →']):
-            panel(58,113+i*28,124,22,2,'#080620',.6)
-            label(64,128+i*28,title,accent if i else '#ffffff',11,'monospace')
-        label(58,192,'HYPRLAND','#8ce9ee',10)
+        v = win.greeter.values()
+        accent = accent if v['follow'] else v['accent']
+        panel(0,0,WIDTH,HEIGHT,0,'#101938',v['dim']/100)
+        scale = .43*v['scale']/100
+        center = [.2,.5,.8][v['position']]*WIDTH
+        x = min(WIDTH-7-340*scale,max(7,center-170*scale))
+        ctx.translate(x,HEIGHT/2 - 151*scale)
+        ctx.scale(scale,scale)
+        panel(0,0,340,302,v['radius'],v['panel'],v['opacity']/100)
+        if v['scanlines']:
+            for y in range(0,300,4):
+                panel(0,y,340,1,0,'#050020',.075)
+        if v['stripes']:
+            for i,col in enumerate([v['ice'],'#ada4f6',accent,'#ffbb93','#ffe1a8']):
+                panel(i*68,0,68,4,0,col)
+        family = ['VT323','monospace','sans-serif'][v['font']]
+        if v['clock']:
+            ctx.save()
+            ctx.translate(28,53)
+            ctx.scale(v['clock_size']/100,v['clock_size']/100)
+            for j,mask in enumerate([[4,12,4,4,4,4,14],[14,17,17,14,17,17,14],
+                                     [0,0,16,0,16,0,0],[2,6,10,18,31,2,2],[14,17,1,2,4,8,31]]):
+                for i,bits in enumerate(mask):
+                    for col in range(5):
+                        if bits & (16>>col):
+                            panel([0,36,72,84,120][j]+6*col,i*6-21,6,6,0,accent if j==2 else v['digits'])
+            ctx.restore()
+        if v['date']:
+            label(260,46,'SUN',v['ice'],20,family)
+            label(234,70,'27 DEC',v['ice'],20,family)
+        for i,title in enumerate(['user','•••••••']):
+            y = 100+i*56
+            panel(28,y,284,44,0,'#080620',.34)
+            label(38,y+30,'>',accent if i else v['ice'],22,family)
+            label(60,y+30,title,v['text'],v['field_size'],family)
+            panel(28,y+43,284,1,0,accent if i else '#9aa8be')
+        label(285,185,'→','#ccd4e6',22,'monospace')
+        label(28,265,'HYPRLAND',v['ice'],20,family)
+        if not v['power']:
+            return
+        ctx.translate(-40,-118)
+        ctx.scale(2,2)
         # Draw the greeter icons without relying on optional symbol fonts.
         ctx.new_path()
-        ink('#8ce9ee')
+        ink(v['ice'])
         ctx.move_to(119,187)
         ctx.rel_line_to(7,0)
         ctx.rel_line_to(-3.5,4)
@@ -109,16 +140,24 @@ def scene(ctx, win):
         gap = 5+ed['spacing']*.45
         for side,start,stop,align in [('left',13,158,0),('center',160,273,.5),('right',275,587,1)]:
             items = [(key,parts.sample(key,ed)) for key in ed['layout'][side]]
-            widths = [ctx.text_extents(text).x_advance for key,text in items]
+            widths = []
+            sizes = []
+            pads = []
+            for key,text in items:
+                px = ed['sizes'].get(key,ed['icon_size'] if key=='wlr/taskbar' else ed['size'])
+                sizes.append(min(h*.9,px*.64))
+                pads.append(ed['padding'].get(key,0)*.5)
+                ctx.set_font_size(sizes[-1])
+                widths.append(ctx.text_extents(text).x_advance+2*pads[-1])
             total = sum(widths)+gap*max(0,len(items)-1)
             zoom = min(1,(stop-start)/max(1,total))
             ctx.save()
             ctx.translate(start+(stop-start-total*zoom)*align,y+h/2)
             ctx.scale(zoom,zoom)
             x = 0
-            for (key,text),w in zip(items,widths):
+            for (key,text),w,size,pad in zip(items,widths,sizes,pads):
                 default = c['lavender'] if key in ('custom/launcher','clock#time','cpu') else c['text']
-                label(x,size*.34,text,ed['tints'].get(key,default),size,ed['font'])
+                label(x+pad,size*.34,text,ed['tints'].get(key,default),size,ed['font'])
                 x += w+gap
             ctx.restore()
     else:

@@ -70,10 +70,10 @@ def live_refresh(path):
     return 'Applied successfully.'
 
 
-def login(color, data):
+def login(color, data, style=None):
     # Pass a fixed program directly so root never imports from the project directory.
     result = subprocess.run(['pkexec','/usr/bin/python3','-I','-c',
-                             (HERE/'login.py').read_text(),color], input=data, capture_output=True)
+                             (HERE/'login.py').read_text(),color,json.dumps(style)], input=data, capture_output=True)
     if result.returncode:
         raise RuntimeError('Login update failed. ' + (result.stderr.decode().strip().split('\n')[-1] or 'Check authorization.'))
 
@@ -90,15 +90,13 @@ def installed(folder, marker):
 
 class Tint(Gtk.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title='Tint', default_width=620, default_height=730)
+        super().__init__(application=app, title='Tint', default_width=1160, default_height=740)
         self.settings = Gio.Settings.new('org.gnome.desktop.interface')
         get = self.settings.get_string
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         for side in ('start','end','top','bottom'):
             getattr(box,'set_margin_'+side)(18)
-        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
-        scroll.set_child(box)
-        self.set_child(scroll)
+        self.set_child(box)
         page = box
 
         def row(label, *items):
@@ -113,22 +111,53 @@ class Tint(Gtk.ApplicationWindow):
             b.connect('clicked', fn)
             return b
 
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        header = Gtk.HeaderBar()
+        header.set_title_widget(Gtk.StackSwitcher(stack=self.stack))
+        self.set_titlebar(header)
+        content = Gtk.Box(spacing=18,vexpand=True)
+        # Let the window shrink below the combined minimum width of both panes.
+        split = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.EXTERNAL,
+                                   vscrollbar_policy=Gtk.PolicyType.NEVER,vexpand=True)
+        split.set_child(content)
+        box.append(split)
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10,hexpand=True)
+        content.append(left)
+        content.append(self.stack)
+        self.stack.set_size_request(462,-1)
+        self.stack.set_vexpand(True)
+        page = left
         self.view = Gtk.DropDown.new_from_strings(['Desktop', 'Sunrise login', 'Wi-Fi', 'Battery', 'Notifications'])
-        row('Live preview · simulation', self.view, button('Choose image…', self.choose))
-        self.picture = Gtk.DrawingArea(content_height=260, vexpand=True)
-        self.picture.set_draw_func(preview.draw, self)
-        box.append(self.picture)
-        tabs = Gtk.Notebook(scrollable=True)
-        box.append(tabs)
+        self.choose_button = button('Choose image…',self.choose)
+        row('Preview',self.view,self.choose_button)
+        self.picture = Gtk.DrawingArea(content_height=200,vexpand=True)
+        self.picture.set_draw_func(preview.draw,self)
+        left.append(self.picture)
+        self.status = Gtk.Label(wrap=True,max_width_chars=48,xalign=0)
+        left.append(self.status)
 
-        def tab(title):
-            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+        def section(name,title):
+            panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12,margin_end=8)
+            viewport = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+            viewport.set_child(panel)
+            self.stack.add_titled(viewport,name,title)
+            return panel
+
+        desktop = section('desktop','Desktop')
+        greeter = section('login','Login Screen')
+        def card(parent,title):
+            fields = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=9)
             for side in ('start','end','top','bottom'):
-                getattr(page,'set_margin_'+side)(10)
-            tabs.append_page(page,Gtk.Label(label=title))
-            return page
+                getattr(fields,'set_margin_'+side)(12)
+            label = Gtk.Label(label=title,xalign=0)
+            label.add_css_class('heading')
+            fields.append(label)
+            frame = Gtk.Frame()
+            frame.set_child(fields)
+            parent.append(frame)
+            return fields
 
-        page = tab('Appearance')
+        page = card(desktop,'Appearance')
         self.auto = Gtk.Switch(active=True, valign=Gtk.Align.CENTER)
         row('Match wallpaper', self.auto)
         self.mode = Gtk.DropDown.new_from_strings(['Light','Dark'])
@@ -142,6 +171,14 @@ class Tint(Gtk.ApplicationWindow):
         row('GTK theme', self.theme)
         row('Icons', self.icons)
         row('Interface font', self.font)
+        self.arch_group = Gtk.Expander(label='Arch-Btw',expanded=True)
+        self.arch_group.set_label_widget(Gtk.Label(label='Arch-Btw',css_classes=['heading']))
+        desktop.append(self.arch_group)
+        groups = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10,margin_top=10)
+        self.arch_group.set_child(groups)
+        def tab(title):
+            return card(groups,{'Arch-Btw':'Windows and menus','Style':'Taskbar style',
+                                'Layout':'Components','Panels':'Popups and notifications'}.get(title,title))
         page = tab('Waybar')
         root = CONF.parent.parent
         self.bar = Gtk.Switch(valign=Gtk.Align.CENTER)
@@ -180,18 +217,34 @@ class Tint(Gtk.ApplicationWindow):
             for key in ('height','radius','rounding'):
                 getattr(self,key).set_value(opt[key])
         self.editor = editor.Editor(self,root,managed,opt if prefs.exists() else {},tab)
-        page = box
-        tabs.connect('switch-page',lambda _tabs,_page,index:
-                     self.view.set_selected(0) if index in (1,2,3,4) else None)
+        self.greeter = editor.Greeter(self,CONF.with_name('tint-login.json'),
+                                     lambda title:card(greeter,title))
         self.sync = Gtk.Switch(valign=Gtk.Align.CENTER)
-        row('Also update Sunrise login for all users', self.sync)
-        self.status = Gtk.Label(wrap=True, max_width_chars=48, xalign=0)
-        box.append(self.status)
-        apply = button('Apply all', lambda *_:self.run(False))
-        apply.add_css_class('suggested-action')
-        row('', button('Restore desktop', lambda *_:self.run(True)),
-            button('Restore login', lambda *_:self.restore_login()),
-            button('Apply Arch-Btw only', lambda *_:self.run(False, True)), apply)
+        page = desktop
+        row('Also apply login settings for all users',self.sync)
+        greeter.append(Gtk.Label(label='Sunrise changes affect all users. The login image becomes publicly readable.',wrap=True,xalign=0))
+        box.append(Gtk.Separator())
+        page = box
+        self.restore = button('Restore desktop',lambda *_:self.restore_login() if self.on_login() else self.run(True))
+        self.apply_arch = button('Apply Arch-Btw only',lambda *_:self.run(False,True))
+        self.apply = button('Apply desktop',lambda *_:self.apply_login() if self.on_login() else self.run(False))
+        self.apply.add_css_class('suggested-action')
+        row('',self.restore,self.apply_arch,self.apply)
+        self.stack.connect('notify::visible-child-name',self.section_changed)
+        self.view.connect('notify::selected',self.preview_changed)
+
+        def responsive(surface,width,height):
+            available = width - 54
+            minimum = left.measure(Gtk.Orientation.HORIZONTAL,-1).minimum
+            controls = self.stack.measure(Gtk.Orientation.HORIZONTAL,-1).minimum
+            compact = available < minimum + max(462,controls)
+            direction = Gtk.Orientation.VERTICAL if compact else Gtk.Orientation.HORIZONTAL
+            if content.get_orientation() != direction:
+                content.set_orientation(direction)
+                left.set_vexpand(not compact)
+                self.picture.set_vexpand(not compact)
+            self.picture.set_content_height(max(95,min(245,height//3-42)) if compact else 175)
+        self.connect('realize',lambda w:w.get_surface().connect('layout',responsive))
         self.auto.connect('notify::active', self.match)
         for widget, prop in [(self.view,'selected'),(self.mode,'selected'),(self.color,'rgba'),
                              (self.font,'font-desc'),(self.position,'selected'),(self.preset,'selected'),
@@ -226,11 +279,34 @@ class Tint(Gtk.ApplicationWindow):
                     height=self.height.get_value_as_int(), radius=self.radius.get_value_as_int(),
                     rounding=self.rounding.get_value_as_int())
 
-    def choose(self, *_):
+    def on_login(self):
+        return self.stack.get_visible_child_name() == 'login'
+
+    def section_changed(self,*_):
+        active = self.on_login()
+        self.view.set_selected(1 if active else 0)
+        self.apply.set_label('Apply login screen' if active else 'Apply desktop')
+        self.restore.set_label('Restore login' if active else 'Restore desktop')
+        self.apply_arch.set_visible(not active)
+        self.choose_button.set_visible(not active)
+        self.status.set_text('Sunrise preview · Changes require authorization' if active else 'Desktop preview')
+
+    def preview_changed(self,*_):
+        view = self.view.get_selected()
+        if (view==1) != self.on_login():
+            self.stack.set_visible_child_name('login' if view==1 else 'desktop')
+            self.view.set_selected(view)
+
+    def choose(self, *_, login_only=False):
         dialog = Gtk.FileDialog(title='Choose wallpaper')
         def done(d, result):
             try:
-                self.load(Path(d.open_finish(result).get_path()))
+                path = Path(d.open_finish(result).get_path())
+                if login_only:
+                    pix = GdkPixbuf.Pixbuf.new_from_file(str(path)).apply_embedded_orientation()
+                    self.greeter.set_image(path,pix)
+                else:
+                    self.load(path)
             except GLib.Error as e:
                 if not e.matches(Gtk.dialog_error_quark(), Gtk.DialogError.DISMISSED):
                     self.status.set_text(e.message)
@@ -256,9 +332,25 @@ class Tint(Gtk.ApplicationWindow):
             rgba.parse(color)
             self.color.set_rgba(rgba)
 
+    def save_login(self):
+        style = self.greeter.values()
+        accent = editor.hexcode(self.color) if style['follow'] else style['accent']
+        pix = self.greeter.image or self.pix
+        login(accent,pix.save_to_bufferv('png',[],[])[1],style)
+        arch.replace(self.greeter.path,json.dumps(dict(style=style,image=self.greeter.source)))
+
+    def apply_login(self):
+        try:
+            self.save_login()
+            self.status.set_text('Sunrise updated for the next login.')
+        except Exception as e:
+            self.status.set_text(str(e))
+
     def restore_login(self):
         try:
             login('restore', b'')
+            self.greeter.path.unlink(missing_ok=True)
+            self.greeter.reset()
             self.status.set_text('Original Sunrise login selected.')
         except Exception as e:
             self.status.set_text(str(e))
@@ -323,7 +415,7 @@ class Tint(Gtk.ApplicationWindow):
                     state.write_text(json.dumps(dict(existing=CONF.exists(), **{
                         k:self.settings.get_string(k) for k in KEYS})))
                 if self.sync.get_active():
-                    login(color, data)
+                    self.save_login()
                 path.write_bytes(data)
                 CONF.write_text(config)
                 values = dict(zip(KEYS, [self.theme.get_selected_item().get_string(),

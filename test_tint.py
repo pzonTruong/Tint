@@ -50,6 +50,20 @@ class Tests(unittest.TestCase):
                     error = sum(abs(a-b) for a,b in zip(bytes(crop.get_data()),images[-1]))
                     self.assertLess(error / len(images[-1]), 0.15)
                 self.assertNotEqual(*images)
+                self.assertEqual(win.stack.get_pages().get_n_items(),2)
+                win.stack.set_visible_child_name('login')
+                self.assertEqual(win.view.get_selected(),1)
+                win.greeter.controls['scale'].set_value(121)
+                win.greeter.controls['position'].set_selected(2)
+                win.greeter.controls['clock'].set_active(False)
+                with patch.object(tint,'login') as apply:
+                    win.apply_login()
+                    style = apply.call_args.args[2]
+                    self.assertEqual(style['scale'],121)
+                    self.assertFalse(style['clock'])
+                self.assertEqual(conf.read_text(),old)
+                win.stack.set_visible_child_name('desktop')
+                self.assertEqual(win.view.get_selected(),0)
                 win.run(False,True)
                 self.assertEqual(conf.read_text(),old)
                 self.assertFalse((root/'hypr/tint-wallpaper.png').exists())
@@ -89,6 +103,35 @@ class Tests(unittest.TestCase):
             (root/arch.STYLE).write_text('user edit')
             with self.assertRaises(ValueError):
                 arch.plan(root)
+
+    @unittest.skipUnless(login.ROOT.is_dir(),'Sunrise theme unavailable')
+    def test_sunrise(self):
+        import shutil
+        import subprocess
+        source = login.ROOT/'Main.qml.tint-original'
+        if not source.exists():
+            source = login.ROOT/'Main.qml'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            main = root/'Main.qml'
+            original = source.read_bytes()
+            main.write_bytes(original)
+            for pos in range(3):
+                style = dict(position=pos,font=pos,scale=[65,100,145][pos],field_size=18,
+                             clock=False,scanlines=False,power=False,stripes=False,radius=32)
+                login.update(root,'#abcdef',(tint.HERE/'demo.png').read_bytes(),style)
+                self.assertIn('radius: 32',main.read_text())
+                self.assertIn('sddm.login(account.text.trim(), password.text, session.currentIndex)',main.read_text())
+                if shutil.which('qmlformat'):
+                    subprocess.run(['qmlformat',main],stdout=subprocess.DEVNULL,check=True)
+            login.update(root,'restore',b'')
+            self.assertEqual(main.read_bytes(),original)
+
+    def test_login_constraints(self):
+        for bad in [dict(scale=200),dict(panel='red'),dict(position=-1),dict(font=True),
+                    dict(clock='yes'),dict(unknown=True)]:
+            with self.assertRaises(ValueError):
+                login.validated(bad)
 
     def test_multi(self):
         with self.assertRaises(ValueError):

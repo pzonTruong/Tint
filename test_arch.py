@@ -37,6 +37,8 @@ class Integration(unittest.TestCase):
                 ed.side.set_selected(0)
                 ed.shift(-1)
                 ed.icon.set_text('BAT')
+                ed.sizes.set_value(19)
+                ed.padding.set_value(7)
                 color = Gdk.RGBA(); color.parse("#ff0000"); ed.tint.set_rgba(color)
                 ed.module.set_selected(ed.keys.index('disk'))
                 ed.side.set_selected(3)
@@ -62,6 +64,8 @@ class Integration(unittest.TestCase):
                 self.assertEqual(config['battery']['on-click'],json.loads(originals[arch.BAR])['battery']['on-click'])
                 self.assertEqual(config['clock#time']['interval'],1)
                 self.assertEqual(config['clock#date']['format'],'{:%Y-%m-%d}')
+                self.assertIn('#battery { font-size: 19px; }',(root/arch.STYLE).read_text())
+                self.assertIn('#battery { padding: 0 7px; }',(root/arch.STYLE).read_text())
                 self.assertIn('Noto Sans',(root/arch.STYLE).read_text())
                 self.assertIn('#115588',(root/arch.L1).read_text())
                 self.assertIn('#882299',(root/arch.L1).read_text())
@@ -79,7 +83,10 @@ class Integration(unittest.TestCase):
                 self.assertEqual(win.status.get_text(),'Arch-Btw applied.')
                 win.run(True)
                 for name,data in originals.items():
-                    self.assertTrue((root/name).read_text()==data,name)
+                    if data is None:
+                        self.assertFalse((root/name).exists())
+                    else:
+                        self.assertTrue((root/name).read_text()==data,name)
                 if arch.SWAY not in originals:
                     self.assertFalse((root/arch.SWAY).exists())
                 win.destroy()

@@ -70,7 +70,7 @@ def config(src, ed):
                 if field == 'format-muted':
                     fmt = '0%'
             target[field] = (icon+' '+fmt).strip()
-    obj['wlr/taskbar']['icon-size'] = int(ed['icon_size'])
+    obj['wlr/taskbar']['icon-size'] = int(ed.get('sizes',{}).get('wlr/taskbar',ed['icon_size']))
     return json.dumps(obj,ensure_ascii=False,indent=2)+'\n'
 
 
@@ -79,6 +79,10 @@ def styles(src, ed):
     if re.search(r'["\\\n\r]',family):
         raise ValueError('Invalid font family')
     src += f'\n* {{ font-family: "{family}", "JetBrainsMono Nerd Font", monospace; font-size: {int(ed["size"])}px; }}\n'
+    for key,size in ed.get('sizes',{}).items():
+        src += f'window#waybar {SELECTORS[key]} {{ font-size: {int(size)}px; }}\n'
+    for key,pad in ed.get('padding',{}).items():
+        src += f'window#waybar {SELECTORS[key]} {{ padding: 0 {int(pad)}px; }}\n'
     for key,value in ed['tints'].items():
         src += f'window#waybar {SELECTORS[key]} {{ color: {color(value)}; }}\n'
     return src

@@ -9,7 +9,7 @@ Download the package and SHA256SUMS from [Releases](https://github.com/pzonTruon
 
 ```sh
 sha256sum -c SHA256SUMS
-sudo pacman -U ./tint-gtk-0.2.0-1-any.pkg.tar.zst
+sudo pacman -U ./tint-gtk-0.3.0-1-any.pkg.tar.zst
 ```
 
 Open **Tint** from the app launcher or run `tint-gtk`. If you installed a local launcher via Arch-Btw, it may take precedence. Use `tint-gtk` to run the packaged version. Run `sudo pacman -R tint-gtk` to uninstall. Restore your settings first if desired.
@@ -24,7 +24,7 @@ and a graphical polkit agent are needed for live refresh and login changes respe
 
 Choose an image to calculate a light or dark preference and accent. Turn off
 **Match wallpaper** to pick both manually. Choose an installed GTK theme,
-icon set and font, then press **Apply all**.
+icon set and font, then press **Apply desktop**.
 Automatic matching runs when you select an image in Tint. It does not monitor
 external wallpaper changes.
 
@@ -34,23 +34,23 @@ to the closest supported preset. Apps with their own styles may ignore GTK setti
 ## Arch-Btw
 
 Tint detects the [Arch-Btw](https://github.com/pzonTruong/arch-btw) layout in
-your XDG configuration directory. Start with the **Waybar** tab. Enable the
+your XDG configuration directory. Open **Desktop → Arch-Btw → Waybar**. Enable the
 taskbar switch, choose a palette and adjust the height, corners and position.
-The **Arch-Btw** tab optionally applies the same palette to Rofi, Alt+Tab,
+The **Windows and menus** group optionally applies the same palette to Rofi, Alt+Tab,
 Waybar popups and Hyprland window borders. Window rounding is adjustable too.
 Use **Apply Arch-Btw only** to leave wallpaper, GTK and SDDM alone.
-**Apply all** includes every enabled group. Turning off a previously applied
+**Apply desktop** includes every enabled group. Turning off a previously applied
 group and applying again restores that group.
 
-**Style** sets the bar font, text size, app icon size, spacing, background,
-text and accent. **Layout** selects an existing component. Choose Left,
+**Taskbar style** sets the bar font, text size, app icon size, spacing, background,
+text and accent. **Components** lets you choose an individual module and set its size and horizontal padding in pixels. Reset returns both to their inherited values. Choose Left,
 Center, Right or Hidden, then use the arrows to reorder it. Paste a glyph or
 short label into the icon field. Clear it to restore dynamic icons. The Apps
 and Timers groups keep their original icons. Time and date have separate
 format menus. Layout editing uses the stock Arch-Btw JSON configuration.
 Keep the .jsonc file free of comments and trailing commas.
 
-**Panels** controls Wi-Fi and battery in L1p0-Menus and notifications in
+**Popups and notifications** controls Wi-Fi and battery in L1p0-Menus and notifications in
 SwayNC. Each switch is independent. Choose custom background, text and
 accent colors or use Palette to follow the selected theme. Reopen L1p0
 menus after applying. Restart SwayNC when switching between the system
@@ -75,13 +75,17 @@ there alongside the config and keeps the first config and interface preferences
 in hyprpaper.conf.tint-original and tint-settings.json. Restore desktop returns
 to that first snapshot. Sign in again if the wallpaper does not refresh.
 
-The optional system-wide login update requires administrator authentication.
-It makes the selected image publicly readable in /usr/share/sddm/themes/sunrise
-and updates the rose accent to the selected hex color. Only use this with the
-Sunrise layout referencing ichika_sunrise.png and a rose property in Main.qml.
-It neither installs nor activates a new SDDM theme. Login typography and icons
-stay unchanged. Review login.py before authorizing it. Restore login puts
-Main.qml.tint-original back in place. Changes appear the next time SDDM starts.
+In **Login Screen**, follow the desktop wallpaper or select a separate image.
+Customize position, panel scale, corners, opacity, dimming, font, input size,
+colors, clock size, date, power controls, scanlines and the decorative strip.
+**Apply login screen** updates only Sunrise. Desktop can also sync these settings
+when the optional login switch is enabled. Tint remembers the image path and
+settings in `hypr/tint-login.json`.
+
+This requires the Arch-Btw Sunrise SDDM layout with ichika_sunrise.png and
+administrator authorization. Tint writes a publicly readable image under
+`/usr/share/sddm/themes/sunrise`. It keeps the original QML for **Restore login**.
+Changes take effect when SDDM next starts. The preview is a simulation.
 Desktop and login writes are separate, so a partial failure may require both
 restore buttons.
 

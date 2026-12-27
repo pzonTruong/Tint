@@ -37,6 +37,8 @@ class Editor:
         self.ed.setdefault('icons',{})
         self.ed.setdefault('clocks',{})
         self.ed.setdefault('tints',{})
+        self.ed.setdefault('sizes',{})
+        self.ed.setdefault('padding',{})
         self.initial = {}
         try:
             original = managed[arch.BAR][0] if arch.BAR in managed else (root/arch.BAR).read_text()
@@ -95,6 +97,12 @@ class Editor:
         self.tint = picker()
         self.tint.connect('notify::rgba',self.tint_changed)
         row('Icon or label',self.icon,self.tint,button('Default color',self.clear_color))
+        self.sizes = spin(8,44,14)
+        self.padding = spin(0,40,10)
+        for name in ('sizes','padding'):
+            getattr(self,name).connect('value-changed',self.resize,name)
+        row('Size (px)',self.sizes,Gtk.Label(label='Padding (px)'),self.padding,
+            button('Reset',self.reset_size))
         for key,formats in parts.CLOCKS.items():
             labels = ['Original']+[datetime(2026,12,27,18,42,16).strftime(f) for f in formats]
             field = dropdown(labels,lambda b,_,k=key:self.clock(k,b.get_selected()))
@@ -164,6 +172,8 @@ class Editor:
 
     def set_field(self,key,value):
         self.ed[key] = value
+        if key in ('size','icon_size'):
+            self.select()
         self.focus()
 
     def clock(self,key,index):
@@ -190,6 +200,11 @@ class Editor:
                 self.order.set_text(order)
                 self.order.set_tooltip_text(order)
                 self.index.set_text(f'{items.index(self.key)+1} / {len(items)}')
+        inherited = self.ed['icon_size'] if self.key=='wlr/taskbar' else self.ed['size']
+        for name,default in [('sizes',inherited),('padding',10)]:
+            field = getattr(self,name)
+            field.set_sensitive(self.key in parts.SELECTORS)
+            field.set_value(self.ed[name].get(self.key,default))
         self.icon.set_sensitive(self.key in parts.NAMES and self.key not in ('wlr/taskbar','group/clock-alerts'))
         self.icon.set_text(self.ed['icons'].get(self.key,''))
         self.tint.set_sensitive(self.key in parts.SELECTORS)
@@ -220,6 +235,17 @@ class Editor:
         self.select()
         self.focus()
 
+    def resize(self,b,name):
+        if not self.loading:
+            self.ed[name][self.key] = b.get_value_as_int()
+            self.focus()
+
+    def reset_size(self,*_):
+        for name in ('sizes','padding'):
+            self.ed[name].pop(self.key,None)
+        self.select()
+        self.focus()
+
     def icon_changed(self,b):
         if not self.loading:
             self.ed['icons'][self.key] = b.get_text()
@@ -234,3 +260,128 @@ class Editor:
         self.ed['tints'].pop(self.key,None)
         self.select()
         self.focus()
+
+
+class Greeter:
+    """Login settings are persisted separately from desktop preferences."""
+
+    def __init__(self, win, path, group):
+        import login
+        self.path = path
+        self.win = win
+        self.controls = {}
+        self.defaults = login.DEFAULTS
+        self.image = None
+        self.source = None
+        try:
+            prefs = json.loads(path.read_text())
+            values = login.validated(prefs.get('style',{}))
+            if prefs.get('image'):
+                from gi.repository import GdkPixbuf, GLib
+                try:
+                    self.image = GdkPixbuf.Pixbuf.new_from_file(prefs['image']).apply_embedded_orientation()
+                    self.source = prefs['image']
+                except GLib.Error:
+                    pass
+        except (ValueError,OSError):
+            values = login.DEFAULTS
+
+        def row(label,*fields):
+            line = Gtk.Box(spacing=7)
+            line.append(Gtk.Label(label=label,xalign=0,hexpand=True))
+            for field in fields:
+                line.append(field)
+            page.append(line)
+
+        def field(key,label,choices=None):
+            value = values[key]
+            if choices:
+                b = Gtk.DropDown.new_from_strings(choices)
+                b.set_selected(value)
+                signal = 'selected'
+            elif type(value) is bool:
+                b = Gtk.Switch(active=value,valign=Gtk.Align.CENTER)
+                signal = 'active'
+            elif type(value) is int:
+                b = spin(*login.LIMITS[key],value)
+                signal = 'value'
+            else:
+                b = picker()
+                b.set_rgba(rgba(value))
+                signal = 'rgba'
+            b.connect('notify::'+signal,self.changed)
+            self.controls[key] = b
+            row(label,b)
+
+        page = group('Wallpaper')
+        self.caption = Gtk.Label(xalign=0,ellipsize=Pango.EllipsizeMode.MIDDLE,max_width_chars=36)
+        page.append(self.caption)
+        choose = Gtk.Button(label='Choose image…')
+        choose.connect('clicked',lambda *_:win.choose(login_only=True))
+        link = Gtk.Button(label='Use desktop image')
+        link.connect('clicked',lambda *_:self.set_image(None,None))
+        row('',link,choose)
+        field('dim','Wallpaper dimming (%)')
+        page = group('Sign-in panel')
+        field('position','Position',['Left','Center','Right'])
+        field('scale','Panel size (%)')
+        field('radius','Corner radius (px)')
+        field('opacity','Panel opacity (%)')
+        field('panel','Background')
+        page = group('Typography and colors')
+        field('font','Typeface',['VT323','Monospace','Sans serif'])
+        field('field_size','Input text (px)')
+        field('text','Input color')
+        field('ice','Date and session')
+        field('follow','Use desktop accent')
+        field('accent','Custom accent')
+        page = group('Clock and details')
+        field('clock','Show clock')
+        field('clock_size','Clock size (%)')
+        field('digits','Clock digits')
+        field('date','Show date')
+        field('stripes','Color strip')
+        field('scanlines','Scanlines')
+        field('power','Restart and shutdown buttons')
+        reset = Gtk.Button(label='Reset preview to Sunrise defaults')
+        reset.connect('clicked',lambda *_:self.reset())
+        page.append(reset)
+        self.changed()
+
+    def changed(self,*_):
+        self.controls['accent'].set_sensitive(not self.controls['follow'].get_active())
+        for key in ('digits','clock_size'):
+            self.controls[key].set_sensitive(self.controls['clock'].get_active())
+        self.caption.set_text(self.source or 'Following desktop wallpaper')
+        self.win.picture.queue_draw()
+
+    def set_image(self,path,pix):
+        self.source = str(path) if path else None
+        self.image = pix
+        self.changed()
+
+    def reset(self):
+        for k,b in self.controls.items():
+            v = self.defaults[k]
+            if isinstance(b,Gtk.Switch):
+                b.set_active(v)
+            elif isinstance(b,Gtk.DropDown):
+                b.set_selected(v)
+            elif isinstance(b,Gtk.SpinButton):
+                b.set_value(v)
+            else:
+                b.set_rgba(rgba(v))
+        self.set_image(None,None)
+
+    def values(self):
+        result = {}
+        for k,b in self.controls.items():
+            if isinstance(b,Gtk.Switch):
+                result[k] = b.get_active()
+            elif isinstance(b,Gtk.DropDown):
+                result[k] = b.get_selected()
+            elif isinstance(b,Gtk.SpinButton):
+                result[k] = b.get_value_as_int()
+            else:
+                result[k] = hexcode(b)
+        return result
