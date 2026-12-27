@@ -6,6 +6,15 @@ from datetime import datetime
 SIDES = ['left','center','right','hidden']
 NAMES = dict(zip('custom/launcher hyprland/workspaces wlr/taskbar group/clock-alerts custom/media cpu memory disk battery group/volume pulseaudio#microphone custom/connectivity custom/notification custom/language clock#date clock#time'.split(),
                  'Launcher Workspaces Apps Timers Media CPU Memory Disk Battery Volume Microphone Wi-Fi Notifications Language Date Time'.split()))
+EXTRAS = {
+    'tray': ('System tray', {'icon-size': 18, 'spacing': 8}),
+    'backlight': ('Brightness', {'format': '{percent}%'}),
+    'temperature': ('Temperature', {'format': '{temperatureC}°C'}),
+    'bluetooth': ('Bluetooth', {'format': 'BT {status}'}),
+    'network': ('Network', {'format': '{ifname}', 'format-disconnected': 'Offline'}),
+    'power-profiles-daemon': ('Power profile', {'format': '{profile}'}),
+}
+NAMES.update({k:v[0] for k,v in EXTRAS.items()})
 SELECTORS = {'hyprland/workspaces':'#workspaces button','wlr/taskbar':'#taskbar button',
              'group/clock-alerts':'#custom-clock-status','group/volume':'#pulseaudio',
              'pulseaudio#microphone':'#pulseaudio.microphone','clock#date':'#clock.date',
@@ -22,7 +31,17 @@ def layout(config):
     for side in SIDES[:3]:
         for key in config['modules-'+side]:
             result[side].extend(config[key]['modules'] if key == 'group/hardware' else [key])
+    visible = sum(result.values(),[])
+    result['hidden'] = [k for k in NAMES if k not in visible and (k in EXTRAS or k in config)]
     return result
+
+
+def migrate(saved,initial):
+    # Older Tint layouts only recorded components already present on the bar.
+    positions = {s:list(saved[s]) for s in SIDES}
+    known = sum(positions.values(),[])
+    positions['hidden'].extend(k for k in initial['hidden'] if k not in known)
+    return positions
 
 
 def color(value):
@@ -39,20 +58,26 @@ def palette(options, key, defaults):
 def config(src, ed):
     obj = json.loads(src)
     initial = layout(obj)
-    positions = ed['layout']
+    positions = migrate(ed['layout'],initial)
+    active = sum((positions[s] for s in SIDES[:3]),[])
     if sorted(sum(initial.values(),[])) != sorted(sum((positions[s] for s in SIDES),[])):
         raise ValueError('Waybar modules changed. Reset the component layout first.')
+    for key in active:
+        if key in EXTRAS and key not in obj:
+            obj[key] = EXTRAS[key][1].copy()
     if positions != initial:
         for side in SIDES[:3]:
             obj['modules-'+side] = positions[side]
     obj['spacing'] = int(ed['spacing'])
     for key, fmt in ed['clocks'].items():
+        if key not in active:
+            continue
         if fmt not in CLOCKS[key]:
             raise ValueError('Unsupported clock format')
         obj[key]['format'] = '{:'+fmt+'}'
         obj[key]['interval'] = 1 if '%S' in fmt else 60
     for key, icon in ed['icons'].items():
-        if not icon:
+        if not icon or key not in active:
             continue
         if key not in NAMES or re.search(r'[{}<>\n&]',icon):
             raise ValueError('Use plain text or a symbol for the icon.')
@@ -70,7 +95,9 @@ def config(src, ed):
                 if field == 'format-muted':
                     fmt = '0%'
             target[field] = (icon+' '+fmt).strip()
-    obj['wlr/taskbar']['icon-size'] = int(ed.get('sizes',{}).get('wlr/taskbar',ed['icon_size']))
+    for key in ('wlr/taskbar','tray'):
+        if key in active:
+            obj.setdefault(key,{})['icon-size'] = int(ed.get('sizes',{}).get(key,ed['icon_size']))
     return json.dumps(obj,ensure_ascii=False,indent=2)+'\n'
 
 

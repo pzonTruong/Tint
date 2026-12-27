@@ -1,5 +1,5 @@
 pkgname=tint-gtk
-pkgver=0.4.0
+pkgver=0.5.0
 pkgrel=1
 pkgdesc="Native GTK 4 appearance editor for Hyprland, Arch-Btw and Sunrise SDDM"
 arch=('any')

@@ -9,7 +9,7 @@ Download the package and SHA256SUMS from [Releases](https://github.com/pzonTruon
 
 ```sh
 sha256sum -c SHA256SUMS
-sudo pacman -U ./tint-gtk-0.4.0-1-any.pkg.tar.zst
+sudo pacman -U ./tint-gtk-0.5.0-1-any.pkg.tar.zst
 ```
 
 Open **Tint** from the app launcher or run `tint-gtk`. If you installed a local launcher via Arch-Btw, it may take precedence. Use `tint-gtk` to run the packaged version. Run `sudo pacman -R tint-gtk` to uninstall. Restore your settings first if desired.
@@ -47,8 +47,16 @@ panel with its current styling. Draft styles are applied only on Apply.
 ## Arch-Btw
 
 Tint detects the [Arch-Btw](https://github.com/pzonTruong/arch-btw) layout in
-your XDG configuration directory. Open **Desktop → Arch-Btw → Waybar**. Enable the
-taskbar switch, choose a palette and adjust the height, corners and position.
+your XDG configuration directory. Open **Desktop → Arch-Btw → Components**. Each section has its own **+ Add**
+menu. Search for a removed module or add System tray, Bluetooth, Brightness,
+Network, Temperature or Power profile. Some modules require corresponding
+hardware or services. Drag items between Left, Center and Right or within a
+section. Select an item to change its position using the keyboard or arrows.
+Use **×** to remove it while keeping its settings. **Undo** reverses recent
+layout changes. **Reset layout** restores the original arrangement.
+Changes stay in preview until you apply them.
+
+**Waybar** controls the palette, height, corners and position.
 The **Windows and menus** group optionally applies the same palette to Rofi, Alt+Tab,
 Waybar popups and Hyprland window borders. Window rounding is adjustable too.
 Use **Apply Arch-Btw only** to leave wallpaper, GTK and SDDM alone.
@@ -56,8 +64,7 @@ Use **Apply Arch-Btw only** to leave wallpaper, GTK and SDDM alone.
 group and applying again restores that group.
 
 **Taskbar style** sets the bar font, text size, app icon size, spacing, background,
-text and accent. **Components** lets you choose an individual module and set its size and horizontal padding in pixels. Reset returns both to their inherited values. Choose Left,
-Center, Right or Hidden, then use the arrows to reorder it. Paste a glyph or
+text and accent. **Components** lets you choose an individual module and set its size and horizontal padding in pixels. Reset returns both to their inherited values. Paste a glyph or
 short label into the icon field. Clear it to restore dynamic icons. The Apps
 and Timers groups keep their original icons. Time and date have separate
 format menus. Layout editing uses the stock Arch-Btw JSON configuration.

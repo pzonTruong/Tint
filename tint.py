@@ -188,9 +188,11 @@ class Tint(Gtk.ApplicationWindow):
         groups = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10,margin_top=10)
         self.arch_group.set_child(groups)
         def tab(title):
-            return card(groups,{'Arch-Btw':'Windows and menus','Style':'Taskbar style',
+            fields = card(groups,{'Arch-Btw':'Windows and menus','Style':'Taskbar style',
                                 'Layout':'Components','Panels':'Popups and notifications'}.get(title,title))
-        groups.append(button('Check Arch-Btw dependencies',self.check_packages))
+            if title=='Layout':
+                groups.reorder_child_after(fields.get_parent(),None)
+            return fields
         page = tab('Waybar')
         root = CONF.parent.parent
         self.bar = Gtk.Switch(valign=Gtk.Align.CENTER)
@@ -200,7 +202,6 @@ class Tint(Gtk.ApplicationWindow):
         self.radius = Gtk.SpinButton.new_with_range(0,30,1)
         self.height.set_value(44)
         self.radius.set_value(5)
-        row('Theme Arch-Btw taskbar', self.bar)
         row('Shared palette',self.preset)
         row('Position',self.position)
         row('Height in pixels',self.height)
@@ -229,6 +230,7 @@ class Tint(Gtk.ApplicationWindow):
             for key in ('height','radius','rounding'):
                 getattr(self,key).set_value(opt[key])
         self.editor = editor.Editor(self,root,managed,opt if prefs.exists() else {},tab)
+        groups.append(button("Check Arch-Btw dependencies",self.check_packages))
         self.greeter = editor.Greeter(self,CONF.with_name('tint-login.json'),
                                      lambda title:card(greeter,title))
         self.sync = Gtk.Switch(valign=Gtk.Align.CENTER)

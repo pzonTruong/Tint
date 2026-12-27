@@ -11,6 +11,7 @@ import cairo
 import tint
 import preview
 import arch
+import components
 from gi.repository import Gtk, Gio, Gdk
 
 
@@ -34,15 +35,32 @@ class Integration(unittest.TestCase):
                 win = tint.Tint(app)
                 ed = win.editor
                 win.position.set_selected(1)
-                ed.module.set_selected(ed.keys.index('battery'))
+                for k in components.EXTRAS:
+                    if k not in ed.chips:
+                        ed.add_items['left',k].emit('clicked')
+                        self.assertIn(k,ed.chips)
+                        self.assertNotIn(('right',k),ed.add_items)
+                ed.reset()
+                self.assertEqual(ed.ed['layout'],ed.initial)
+                ed.chips['battery'].emit('clicked')
                 ed.side.set_selected(0)
                 ed.shift(-1)
                 ed.icon.set_text('BAT')
                 ed.sizes.set_value(19)
                 ed.padding.set_value(7)
                 color = Gdk.RGBA(); color.parse("#ff0000"); ed.tint.set_rgba(color)
-                ed.module.set_selected(ed.keys.index('disk'))
-                ed.side.set_selected(3)
+                ed.removers['disk'].emit('clicked')
+                self.assertNotIn('disk',ed.chips)
+                ed.add_items['center','disk'].emit('clicked')
+                self.assertIn('disk',ed.ed['layout']['center'])
+                ed.undo_button.emit('clicked')
+                self.assertNotIn('disk',ed.chips)
+                ed.add_items['right','tray'].emit('clicked')
+                ed.sizes.set_value(23)
+                ed.place('tray','center','custom/media')
+                self.assertEqual(ed.ed['layout']['center'].index('tray')+1,ed.ed['layout']['center'].index('custom/media'))
+                ed.chips['clock#time'].emit('clicked')
+                self.assertTrue(ed.clock_fields['clock#time'].get_parent().get_visible())
                 ed.clock('clock#time',3)
                 ed.clock('clock#date',5)
                 ed.set_field('font','Noto Sans')
@@ -59,6 +77,8 @@ class Integration(unittest.TestCase):
                 win.run(False,True)
                 self.assertEqual(win.status.get_text(),'Arch-Btw applied.')
                 config = json.loads((root/arch.BAR).read_text())
+                self.assertIn('tray',config['modules-center'])
+                self.assertEqual(config['tray']['icon-size'],23)
                 self.assertIn('battery',config['modules-left'])
                 self.assertNotIn('disk',config['modules-right'])
                 self.assertEqual(config['battery']['format'],'BAT {capacity}%')
@@ -84,6 +104,8 @@ class Integration(unittest.TestCase):
                 win.destroy()
                 win = tint.Tint(app)
                 self.assertIn('battery',win.editor.ed['layout']['left'])
+                self.assertIn('tray',win.editor.chips)
+                self.assertNotIn('disk',win.editor.chips)
                 win.run(False,True)
                 self.assertEqual(win.status.get_text(),'Arch-Btw applied.')
                 win.run(True)
