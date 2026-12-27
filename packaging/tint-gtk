@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/python3 -sE /usr/lib/tint-gtk/tint.py "$@"

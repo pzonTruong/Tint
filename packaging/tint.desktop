@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Tint
+Comment=Customize wallpaper, Waybar and the Sunrise login screen
+Exec=tint-gtk
+Icon=io.github.pzonTruong.Tint
+Terminal=false
+Categories=Settings;DesktopSettings;GTK;
+Keywords=Hyprland;Wallpaper;Waybar;Theme;SDDM;
+StartupWMClass=io.github.pzonTruong.Tint

@@ -3,6 +3,19 @@
 A native GTK 4 wallpaper and appearance picker for Arch Linux with Hyprland,
 Hyprpaper and the custom Sunrise SDDM theme.
 
+## Install on Arch Linux
+
+Download the package and SHA256SUMS from [Releases](https://github.com/pzonTruong/Tint/releases). In the download directory run
+
+```sh
+sha256sum -c SHA256SUMS
+sudo pacman -U ./tint-gtk-0.1.0-1-any.pkg.tar.zst
+```
+
+Open **Tint** from the app launcher or run `tint-gtk`. If you installed a local launcher via Arch-Btw, it may take precedence. Use `tint-gtk` to run the packaged version. Run `sudo pacman -R tint-gtk` to uninstall. Restore your settings first if desired.
+
+To build from this checkout, run `makepkg -s` from the repository root.
+
 ## Run
 
 Install missing dependencies with `sudo pacman -S --needed python-gobject python-cairo gtk4 gsettings-desktop-schemas hyprpaper polkit`.
