@@ -4,7 +4,7 @@
 
 Choose a wallpaper, match the desktop colors to it, and arrange Waybar with a live layout preview. Tint integrates with [Arch-Btw](https://github.com/pzonTruong/arch-btw), the companion Hyprland configuration for Waybar, Rofi and desktop panels.
 
-[Download Tint 0.5.0](https://github.com/pzonTruong/Tint/releases/tag/v0.5.0) · [Explore Arch-Btw](https://github.com/pzonTruong/arch-btw#preview) · [Report an issue](https://github.com/pzonTruong/Tint/issues)
+[Download Tint 0.5.1](https://github.com/pzonTruong/Tint/releases/tag/v0.5.1) · [Explore Arch-Btw](https://github.com/pzonTruong/arch-btw#preview) · [Report an issue](https://github.com/pzonTruong/Tint/issues)
 
 <p align="center">
   <img src="docs/taskbar-layout.png" width="720" alt="Tint taskbar editor showing Left, Center and Right columns, a preview of the bar, and controls for the selected Battery component">
@@ -12,11 +12,11 @@ Choose a wallpaper, match the desktop colors to it, and arrange Waybar with a li
 
 ## Install on Arch Linux
 
-Download [the Arch package](https://github.com/pzonTruong/Tint/releases/download/v0.5.0/tint-gtk-0.5.0-1-any.pkg.tar.zst) and [SHA256SUMS](https://github.com/pzonTruong/Tint/releases/download/v0.5.0/SHA256SUMS) into the same directory. Verify the download, then install or upgrade with pacman.
+Download [the Arch package](https://github.com/pzonTruong/Tint/releases/download/v0.5.1/tint-gtk-0.5.1-1-any.pkg.tar.zst) and [SHA256SUMS](https://github.com/pzonTruong/Tint/releases/download/v0.5.1/SHA256SUMS) into the same directory. Verify the download, then install or upgrade with pacman.
 
 ```sh
 sha256sum -c SHA256SUMS
-sudo pacman -U ./tint-gtk-0.5.0-1-any.pkg.tar.zst
+sudo pacman -U ./tint-gtk-0.5.1-1-any.pkg.tar.zst
 ```
 
 Open **Tint** from your application menu or run `tint-gtk` as your desktop user. The package is unsigned. Its checksum lets you verify the downloaded file against the published build.
