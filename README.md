@@ -53,6 +53,7 @@ Tint expects the stock Arch-Btw configuration structure. Keep `waybar-custom/con
 ## Preview and apply
 
 - **Desktop** lets you choose a wallpaper and match its colors automatically. Turn off **Match wallpaper** to select the appearance and accent yourself. GTK uses the nearest supported accent. Applications with their own styles may ignore these preferences.
+- Use the eye button to hide or show the preview when you need more space. Hiding it stops live capture.
 - **Live desktop** captures the monitor running Tint through grim. Frames remain in memory and can include private content. Tint masks its own window to prevent a recursive mirror. Hide Tint, turn capture off or switch to **Login Screen** to stop.
 - **Show edits** combines visible window regions with the draft wallpaper and a rendered bar. Turn it off to see the running Waybar. Tint cannot reveal windows behind the editor.
 - **Open panel** opens the installed Wi-Fi, battery or notification panel with its current style. The design previews use local network and battery readings. The notification preview uses sample content.

@@ -9,7 +9,7 @@ from pathlib import Path
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('GdkPixbuf', '2.0')
-from gi.repository import Gtk, Gdk, Gio, GdkPixbuf, GLib
+from gi.repository import Gtk, Gdk, Gio, GdkPixbuf, GLib, Pango
 
 import arch
 import preview
@@ -92,6 +92,7 @@ def installed(folder, marker):
 class Tint(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title='Tint', default_width=1160, default_height=740)
+        self.set_size_request(480,420)
         self.settings = Gio.Settings.new('org.gnome.desktop.interface')
         get = self.settings.get_string
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -104,7 +105,7 @@ class Tint(Gtk.ApplicationWindow):
 
         def row(label, *items):
             line = Gtk.Box(spacing=8)
-            line.append(Gtk.Label(label=label, xalign=0, hexpand=True))
+            line.append(Gtk.Label(label=label, xalign=0, hexpand=True,wrap=True))
             for item in items:
                 line.append(item)
             page.append(line)
@@ -122,18 +123,32 @@ class Tint(Gtk.ApplicationWindow):
         content = Gtk.Box(spacing=18,vexpand=True)
         # Let the window shrink below the combined minimum width of both panes.
         split = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.EXTERNAL,
-                                   vscrollbar_policy=Gtk.PolicyType.NEVER,vexpand=True)
+                                   vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,vexpand=True)
         split.set_child(content)
         box.append(split)
         left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10,hexpand=True)
         content.append(left)
         content.append(self.stack)
-        self.stack.set_size_request(462,-1)
+        self.stack.set_hexpand(False)
+        self.stack.set_size_request(430,-1)
         self.stack.set_vexpand(True)
-        page = left
+        toolbar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6)
+        left.append(toolbar)
+        page = toolbar
         self.view = Gtk.DropDown.new_from_strings(['Desktop', 'Sunrise login', 'Wi-Fi', 'Battery', 'Notifications'])
         self.choose_button = button('Choose image…',self.choose)
-        row('Preview',self.view,self.choose_button)
+        preview_controls = Gtk.Box(spacing=8,hexpand=True)
+        self.preview_toggle = Gtk.ToggleButton(icon_name='view-reveal-symbolic',active=True,
+                                               tooltip_text='Show or hide the preview')
+        def toggle_preview(b):
+            self.picture.set_visible(b.get_active())
+            if not b.get_active():
+                self.live.set_active(False)
+        self.preview_toggle.connect('toggled',toggle_preview)
+        preview_controls.append(self.preview_toggle)
+        preview_controls.append(self.view)
+        preview_controls.append(self.choose_button)
+        toolbar.append(preview_controls)
         self.live = Gtk.ToggleButton(label='Live desktop')
         self.live.set_tooltip_text('Capture the monitor running Tint in memory until switched off')
         self.draft = Gtk.CheckButton(label='Show edits',sensitive=False)
@@ -143,16 +158,19 @@ class Tint(Gtk.ApplicationWindow):
         self.capture_row = Gtk.Box(spacing=8)
         for child in (self.live,self.draft,self.panel_button):
             self.capture_row.append(child)
-        left.append(self.capture_row)
+        toolbar.append(self.capture_row)
         self.picture = Gtk.DrawingArea(content_height=200,vexpand=True)
         self.picture.set_draw_func(preview.draw,self)
         left.append(self.picture)
-        self.status = Gtk.Label(wrap=True,max_width_chars=48,xalign=0)
+        self.status = Gtk.Label(wrap=True,wrap_mode=Pango.WrapMode.WORD_CHAR,lines=2,
+                                ellipsize=Pango.EllipsizeMode.END,max_width_chars=48,xalign=0,
+                                css_classes=['dim-label'])
+        self.status.connect('notify::label',lambda b,_:b.set_tooltip_text(b.get_text()))
         left.append(self.status)
 
         def section(name,title):
             panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12,margin_end=8)
-            viewport = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+            viewport = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,min_content_height=100)
             viewport.set_child(panel)
             self.stack.add_titled(viewport,name,title)
             return panel
@@ -176,11 +194,10 @@ class Tint(Gtk.ApplicationWindow):
         row('Match wallpaper', self.auto)
         self.mode = Gtk.DropDown.new_from_strings(['Light','Dark'])
         self.color = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(with_alpha=False))
-        row('Appearance', self.mode, self.color)
+        row('Mode and accent', self.mode, self.color)
         self.theme = choices(['Adwaita','HighContrast']+installed('themes','gtk-3.0'), get('gtk-theme'))
         self.icons = choices(installed('icons','index.theme'),get('icon-theme'))
         self.font = Gtk.FontDialogButton(dialog=Gtk.FontDialog())
-        from gi.repository import Pango
         self.font.set_font_desc(Pango.FontDescription.from_string(get('font-name')))
         row('GTK theme', self.theme)
         row('Icons', self.icons)
@@ -246,25 +263,23 @@ class Tint(Gtk.ApplicationWindow):
         self.apply_arch = button('Apply Arch-Btw only',lambda *_:self.run(False,True))
         self.apply = button('Apply desktop',lambda *_:self.apply_login() if self.on_login() else self.run(False))
         self.apply.add_css_class('suggested-action')
-        row('',self.restore,self.apply_arch,self.apply)
+        actions = Gtk.Box(spacing=8)
+        actions.append(self.restore)
+        actions.append(Gtk.Box(hexpand=True))
+        actions.append(self.apply_arch)
+        actions.append(self.apply)
+        box.append(actions)
         self.stream = live.Stream(self)
         self.live.connect('toggled',self.live_changed)
         self.draft.connect('toggled',lambda *_:self.picture.queue_draw())
         self.stack.connect('notify::visible-child-name',self.section_changed)
         self.view.connect('notify::selected',self.preview_changed)
 
-        def responsive(surface,width,height):
-            available = width - 54
-            minimum = left.measure(Gtk.Orientation.HORIZONTAL,-1).minimum
-            controls = self.stack.measure(Gtk.Orientation.HORIZONTAL,-1).minimum
-            compact = available < minimum + max(462,controls)
-            direction = Gtk.Orientation.VERTICAL if compact else Gtk.Orientation.HORIZONTAL
-            if content.get_orientation() != direction:
-                content.set_orientation(direction)
-                left.set_vexpand(not compact)
-                self.picture.set_vexpand(not compact)
-            self.picture.set_content_height(max(95,min(245,height//3-42)) if compact else 175)
-        self.connect('realize',lambda w:w.get_surface().connect('layout',responsive))
+        self.content = content
+        self.toolbar = toolbar
+        self.preview_box = left
+        self.main_box = box
+        self.connect('realize',lambda w:w.get_surface().connect('layout',self.responsive))
         self.auto.connect('notify::active', self.match)
         for widget, prop in [(self.view,'selected'),(self.mode,'selected'),(self.color,'rgba'),
                              (self.font,'font-desc'),(self.position,'selected'),(self.preset,'selected'),
@@ -288,6 +303,40 @@ class Tint(Gtk.ApplicationWindow):
             rgba.parse(opt['palette'][2])
             self.color.set_rgba(rgba)
 
+    def responsive(self,surface,width,height):
+        # Keep the split stable when the active panel or status text changes.
+        if getattr(self,'_layout_size',None)==(width,height):
+            return
+        self._layout_size = (width,height)
+        short = height < 620
+        margin = 10 if width < 650 or short else 18
+        for side in ('start','end','top','bottom'):
+            getattr(self.main_box,'set_margin_'+side)(margin)
+        available = width - 2*margin
+        controls = max(452, min(490, int(available*.40)))
+        stacked = available < controls+394 or height > width*.90
+        horizontal = Gtk.Orientation.HORIZONTAL
+        vertical = Gtk.Orientation.VERTICAL
+        self.content.set_orientation(vertical if stacked else horizontal)
+        self.content.set_spacing(10 if stacked else 18)
+        self.stack.set_size_request(-1 if stacked else controls,-1)
+        self.toolbar.set_orientation(horizontal if stacked and available>=720 else vertical)
+        self.preview_box.set_valign(Gtk.Align.START if stacked else Gtk.Align.CENTER)
+        self.preview_box.set_vexpand(False)
+        self.preview_box.set_spacing(6 if short else 10)
+        self.picture.set_vexpand(False)
+        if stacked:
+            preview_height = min(available*9/16,height*.4,max(80,height-395))
+        else:
+            preview_height = min((available-controls-18)*9/16,max(90,height-280))
+        self.picture.set_content_height(int(preview_height))
+        self.apply_arch.set_label('Arch-Btw only' if width<590 else 'Apply Arch-Btw only')
+        if not self.on_login():
+            self.apply.set_label('Apply' if width<540 else 'Apply desktop')
+            self.restore.set_label('Restore' if width<540 else 'Restore desktop')
+        self.apply_arch.set_tooltip_text('Apply Arch-Btw settings only')
+        self.editor.adapt(width,height)
+
     def options(self):
         rgba = self.color.get_rgba()
         color = '#' + bytes(round(c*255) for c in (rgba.red,rgba.green,rgba.blue)).hex()
@@ -304,6 +353,7 @@ class Tint(Gtk.ApplicationWindow):
         self.draft.set_sensitive(enabled)
         self.stream.clear()
         if enabled:
+            self.preview_toggle.set_active(True)
             self.status.set_text('Live monitor · Tint is masked. Frames stay in memory.')
             self.stream.poll()
         else:
@@ -316,8 +366,8 @@ class Tint(Gtk.ApplicationWindow):
             report = 'Could not query pacman.'
         dialog = Gtk.Window(transient_for=self,modal=True,title='Arch-Btw dependencies',
                             default_width=530,default_height=480)
-        scroll = Gtk.ScrolledWindow()
-        label = Gtk.Label(label=report,wrap=True,selectable=True,xalign=0,yalign=0,
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        label = Gtk.Label(label=report,wrap=True,wrap_mode=Pango.WrapMode.WORD_CHAR,selectable=True,xalign=0,yalign=0,
                           margin_top=18,margin_bottom=18,margin_start=18,margin_end=18)
         scroll.set_child(label)
         dialog.set_child(scroll)
@@ -350,9 +400,11 @@ class Tint(Gtk.ApplicationWindow):
         if active:
             self.live.set_active(False)
         self.capture_row.set_visible(not active)
+        self.preview_toggle.set_active(True)
         self.view.set_selected(1 if active else 0)
-        self.apply.set_label('Apply login screen' if active else 'Apply desktop')
-        self.restore.set_label('Restore login' if active else 'Restore desktop')
+        narrow = 0 < self.get_width() < 540
+        self.apply.set_label('Apply login screen' if active else 'Apply' if narrow else 'Apply desktop')
+        self.restore.set_label('Restore login' if active else 'Restore' if narrow else 'Restore desktop')
         self.apply_arch.set_visible(not active)
         self.choose_button.set_visible(not active)
         self.status.set_text('Sunrise preview · Changes require authorization' if active else 'Desktop preview')

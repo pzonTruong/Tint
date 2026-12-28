@@ -1,6 +1,6 @@
 """Scaled illustrations of Arch-Btw and the Sunrise greeter."""
 import math
-from gi.repository import Gdk
+from gi.repository import Gdk, Pango, PangoCairo
 import arch
 import components as parts
 
@@ -150,7 +150,7 @@ def scene(ctx, win,frame,screen_height,bar_only=False):
         label(28,265,'HYPRLAND',v['ice'],20,family)
         if not v['power']:
             return
-        ctx.translate(-40,-118)
+        ctx.translate(-48,-118)
         ctx.scale(2,2)
         # Draw the greeter icons without relying on optional symbol fonts.
         ctx.new_path()
@@ -187,7 +187,9 @@ def scene(ctx, win,frame,screen_height,bar_only=False):
         ctx.select_font_face(ed['font'])
         ctx.set_font_size(size)
         gap = 5+ed['spacing']*.45
-        for side,start,stop,align in [('left',13,158,0),('center',160,273,.5),('right',275,587,1)]:
+        # Reserve the actual middle of the display before fitting the outer groups.
+        half = 0
+        for side in ('center','left','right'):
             items = [(key,parts.sample(key,ed,win.stream.data)) for key in ed['layout'][side]]
             widths = []
             sizes = []
@@ -199,7 +201,16 @@ def scene(ctx, win,frame,screen_height,bar_only=False):
                 ctx.set_font_size(sizes[-1])
                 widths.append(ctx.text_extents(text).x_advance+2*pads[-1])
             total = sum(widths)+gap*max(0,len(items)-1)
-            zoom = min(1,(stop-start)/max(1,total))
+            if side == 'center':
+                half = min(92,total/2)
+                start,stop,align = WIDTH/2-half,WIDTH/2+half,.5
+            elif side == 'left':
+                start,stop,align = 13,WIDTH/2-half-5,0
+            else:
+                start,stop,align = WIDTH/2+half+5,WIDTH-13,1
+            if not items or not total:
+                continue
+            zoom = min(1,(stop-start)/total)
             ctx.save()
             ctx.translate(start+(stop-start-total*zoom)*align,y+h/2)
             ctx.scale(zoom,zoom)
@@ -225,11 +236,17 @@ def scene(ctx, win,frame,screen_height,bar_only=False):
         panel(156,top,288,68+len(lines)*23,12,colors['base'])
         label(174,top+25,['Wi-Fi','Battery','Notifications'][i],colors['text'],15)
         panel(174,top+36,250,3,1,colors['lavender'])
+        layout = PangoCairo.create_layout(ctx)
+        font = Pango.FontDescription.from_string('Sans')
+        font.set_absolute_size(11*Pango.SCALE)
+        layout.set_font_description(font)
+        layout.set_width(250*Pango.SCALE)
+        layout.set_ellipsize(Pango.EllipsizeMode.END)
+        ink(colors['text'])
         for n,line in enumerate(lines):
-            line = ' '.join(line.split())
-            while len(line)>1 and len(line)>36:
-                line = line[:35]+'…'
-            label(174,top+60+n*23,line,colors['text'],11)
+            layout.set_text(' '.join(line.split()),-1)
+            ctx.move_to(174,top+48+n*23)
+            PangoCairo.show_layout(ctx,layout)
         return
     if frame:
         return

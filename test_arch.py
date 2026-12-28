@@ -17,6 +17,46 @@ from gi.repository import Gtk, Gio, Gdk, GLib
 
 @unittest.skipUnless(os.environ.get('ARCH_CONFIG'),'Set ARCH_CONFIG to an Arch-Btw configuration tree')
 class Integration(unittest.TestCase):
+    def test_responsive_views(self):
+        app = Gtk.Application(application_id='io.github.pzonTruong.Tint.SizeTest',
+                              flags=Gio.ApplicationFlags.NON_UNIQUE)
+        app.register(None)
+        root = Path(os.environ['ARCH_CONFIG'])
+        with patch.object(tint,'CONF',root/'hypr/hyprpaper.conf'),patch.object(tint.live.Stream,'start'):
+            win = tint.Tint(app)
+            self.addCleanup(win.destroy)
+            win.stack.set_transition_type(Gtk.StackTransitionType.NONE)
+            win.present()
+            loop = GLib.MainLoop()
+            GLib.timeout_add(150,lambda:loop.quit())
+            loop.run()
+            for width,height in [(500,600),(620,520),(790,780),(947,502),(947,1014),
+                                 (1160,740),(1920,1080)]:
+                with self.subTest(size=(width,height)):
+                    win.responsive(None,width,height)
+                    win.status.set_text('test' * 100)
+                    sizes = []
+                    for view in (0,2,3,4,1):
+                        win.view.set_selected(view)
+                        win.pages.allocate(width,height-47,-1,None)
+                        panel = win.stack.get_visible_child()
+                        adj = panel.get_hadjustment()
+                        self.assertLessEqual(adj.get_upper(),adj.get_page_size()+1)
+                        self.assertGreaterEqual(win.stack.get_height(),100)
+                        self.assertGreater(win.picture.get_height(),70)
+                        self.assertLessEqual(win.main_box.measure(Gtk.Orientation.HORIZONTAL,-1).minimum,width)
+                        sizes.append(win.stack.get_width())
+                    self.assertEqual(len(set(sizes)),1)
+                    win.editor.open_layout()
+                    win.editor.choose_key('clock#date')
+                    win.pages.allocate(width,height-47,-1,None)
+                    self.assertLessEqual(win.editor.board.measure(Gtk.Orientation.HORIZONTAL,-1).minimum,width)
+                    self.assertLessEqual(win.editor.board.measure(Gtk.Orientation.VERTICAL,width).minimum,height-47)
+                    win.editor.close_layout()
+            win.preview_toggle.set_active(False)
+            self.assertFalse(win.picture.get_visible())
+            self.assertFalse(win.live.get_active())
+
     def test_drop_geometry(self):
         app = Gtk.Application(application_id='io.github.pzonTruong.Tint.LayoutTest',flags=Gio.ApplicationFlags.NON_UNIQUE)
         app.register(None)

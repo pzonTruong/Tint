@@ -55,7 +55,7 @@ class Editor:
 
         def row(title,*fields):
             line = Gtk.Box(spacing=7)
-            line.append(Gtk.Label(label=title,xalign=0,hexpand=True))
+            line.append(Gtk.Label(label=title,xalign=0,hexpand=True,wrap=True))
             for field in fields:
                 line.append(field)
             page.append(line)
@@ -83,8 +83,6 @@ class Editor:
         self.swatches = {}
         self.color_row(row,'bar','Taskbar')
         page = tab('Layout')
-        if not self.initial:
-            page.append(Gtk.Label(label='Install the Arch-Btw Waybar configuration to edit components.',wrap=True))
         self.open_button = button('Edit layout…',self.open_layout)
         self.open_button.set_sensitive(bool(self.initial))
         row('Customize taskbar',win.bar,self.open_button)
@@ -126,16 +124,18 @@ class Editor:
         self.done = button('Done',self.close_layout)
         self.done.add_css_class('suggested-action')
         title = Gtk.Box(spacing=8)
-        title.append(Gtk.Label(label='Taskbar layout',xalign=0,hexpand=True,css_classes=['title-2']))
+        self.layout_title = Gtk.Label(label='Taskbar layout',xalign=0,hexpand=True,css_classes=['title-2'])
+        title.append(self.layout_title)
         for b in (self.undo_button,button('Reset layout',self.reset),self.done):
             title.append(b)
         page.append(title)
-        page.append(Gtk.Label(label='Drag a row to the insertion line. Each column reads from left to right on the bar.',
-                              xalign=0,wrap=True,css_classes=['dim-label']))
+        self.instructions = Gtk.Label(label='Drag rows to reorder. Each column runs from top to bottom and appears left to right on the bar.',
+                                      xalign=0,wrap=True,css_classes=['dim-label'])
+        page.append(self.instructions)
         self.strip = Gtk.DrawingArea(content_height=56)
         self.strip.set_draw_func(preview.taskbar,win)
         page.append(self.strip)
-        columns = Gtk.Box(spacing=10,homogeneous=True,vexpand=True)
+        self.column_box = columns = Gtk.Box(spacing=10,homogeneous=True,vexpand=True)
         page.append(columns)
         for side in parts.SIDES[:3]:
             group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=5,css_classes=['tint-lane'])
@@ -149,7 +149,7 @@ class Editor:
             group.append(head)
             lane = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,vexpand=True)
             scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
-                                        vexpand=True,min_content_height=108)
+                                        vexpand=True,min_content_height=76)
             scroll.set_child(lane)
             self.columns[side] = scroll
             self.lanes[side] = lane
@@ -176,16 +176,18 @@ class Editor:
         top.append(self.prev)
         top.append(self.next)
         page.append(top)
-        self.icon = Gtk.Entry(max_length=12,placeholder_text='Default icon')
+        self.icon = Gtk.Entry(max_length=12,width_chars=9,placeholder_text='Default icon')
         self.icon.connect('changed',self.icon_changed)
         self.tint = picker()
         self.tint.connect('notify::rgba',self.tint_changed)
-        row('Icon or label',self.icon,self.tint,button('Default color',self.clear_color))
+        self.default_color = button('Default color',self.clear_color)
+        row('Icon or label',self.icon,self.tint,self.default_color)
         self.sizes = spin(8,44,14)
         self.padding = spin(0,40,10)
         for name in ('sizes','padding'):
             getattr(self,name).connect('value-changed',self.resize,name)
-        row('Size (px)',self.sizes,Gtk.Label(label='Padding (px)'),self.padding,
+        self.pad_label = Gtk.Label(label='Padding (px)')
+        row('Size (px)',self.sizes,self.pad_label,self.padding,
             button('Reset',self.reset_size))
         self.clock_fields = {}
         for key,formats in parts.CLOCKS.items():
@@ -197,7 +199,13 @@ class Editor:
             top.insert_child_after(field,self.heading)
 
         page = tab('Panels')
-        page.append(Gtk.Label(label='Background      Text      Accent',xalign=1))
+        self.color_groups = [Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL) for _ in range(3)]
+        headings = Gtk.Box(spacing=7,halign=Gtk.Align.END)
+        for group,text in zip(self.color_groups,['Base','Text','Accent']):
+            label = Gtk.Label(label=text,css_classes=['dim-label'])
+            group.add_widget(label)
+            headings.append(label)
+        page.append(headings)
         for key,title in zip(parts.PANELS,['Wi-Fi','Battery','Notifications']):
             toggle = Gtk.Switch(valign=Gtk.Align.CENTER)
             path = arch.SWAY if key=='notifications' else arch.L1
@@ -223,6 +231,8 @@ class Editor:
             b.set_tooltip_text(desc)
             b.connect('notify::rgba',self.custom,key,name)
             self.swatches[key,name] = b
+            if key != 'bar':
+                self.color_groups[len(fields)].add_widget(b)
             fields.append(b)
         reset = Gtk.Button(label='Palette')
         reset.connect('clicked',lambda *_:self.clear_palette(key))
@@ -273,6 +283,22 @@ class Editor:
         else:
             self.ed['clocks'].pop(key,None)
         self.focus()
+
+    def adapt(self,width,height):
+        narrow = width<660
+        short = height<590
+        self.instructions.set_visible(not short)
+        self.board.set_spacing(5 if short else 10)
+        self.strip.set_content_height(36 if short else 56)
+        self.column_box.set_spacing(5 if narrow else 10)
+        self.icon.set_width_chars(6 if narrow else 12)
+        self.layout_title.set_text('Layout' if narrow else 'Taskbar layout')
+        self.pad_label.set_text('Padding' if narrow else 'Padding (px)')
+        self.default_color.set_label('Default' if narrow else 'Default color')
+        for side in ('start','end','top','bottom'):
+            getattr(self.board,'set_margin_'+side)(8 if narrow or short else 14)
+        for add in self.adders.values():
+            add.set_label('+' if narrow else '+ Add')
 
     def open_layout(self,*_):
         self.win.live.set_active(False)
@@ -614,7 +640,7 @@ class Greeter:
 
         def row(label,*fields):
             line = Gtk.Box(spacing=7)
-            line.append(Gtk.Label(label=label,xalign=0,hexpand=True))
+            line.append(Gtk.Label(label=label,xalign=0,hexpand=True,wrap=True))
             for field in fields:
                 line.append(field)
             page.append(line)
@@ -679,6 +705,7 @@ class Greeter:
         for key in ('digits','clock_size'):
             self.controls[key].set_sensitive(self.controls['clock'].get_active())
         self.caption.set_text(self.source or 'Following desktop wallpaper')
+        self.caption.set_tooltip_text(self.source)
         self.win.picture.queue_draw()
 
     def set_image(self,path,pix):
