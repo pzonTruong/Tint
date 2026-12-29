@@ -1,5 +1,7 @@
 <img src="docs/mint-tea.png" width="96" align="right" alt="Mint Tea icon">
 
+
+
 # Tint
 
 **A native GTK 4 appearance editor for Arch Linux and Hyprland.**
