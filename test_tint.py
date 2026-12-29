@@ -30,6 +30,10 @@ class Tests(unittest.TestCase):
             conf.write_text(old)
             with patch.object(tint, 'CONF', conf), patch.object(tint, 'BACKUP', root/'backup'):
                 win = tint.Tint(app)
+                with patch.object(tint,"bar_sources",return_value=()), patch.object(arch,"plan") as plan:
+                    win.run(False,True)
+                    plan.assert_not_called()
+                    self.assertIn("Restart Tint",win.status.get_text())
                 win.auto.set_active(False)
                 self.assertTrue(win.color.get_sensitive())
                 win.auto.set_active(True)

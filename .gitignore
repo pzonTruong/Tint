@@ -3,3 +3,7 @@ pkg/
 src/
 *.pkg.tar.*
 SHA256SUMS
+/tint-seek-v2.so
+/tint-seek.so
+/tint-audio-v3.so
+/tint-audio-v4.so

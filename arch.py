@@ -38,6 +38,36 @@ def colors(preset, dark, accent):
                 amber='#e3cb9d' if dark else '#894900', rose='#ddb8bf' if dark else '#9b2743')
 
 
+SHORTCUTS = {'Terminal':'Q','Close window':'C','Files':'E','Launcher':'R',
+             'Show desktop':'D','Notifications':'N','Restart Waybar':'SHIFT + B',
+             'Calendar':'ALT + C','Alarm':'ALT + T','Network':'ALT + W'}
+
+
+def shortcuts(src,values):
+    replacements = {}
+    used = set()
+    for title,default in SHORTCUTS.items():
+        value = values.get(title,'').strip() or 'SUPER + '+default
+        keys = [k.strip() for k in value.split('+')]
+        mods = [k.upper() for k in keys[:-1]]
+        if (not mods or len(set(mods)) != len(mods)
+                or set(mods)-{'SUPER','SHIFT','CTRL','ALT'}
+                or not re.fullmatch('[a-zA-Z0-9_]+',keys[-1])):
+            raise ValueError(f'{title} needs a shortcut like SUPER + SHIFT + K')
+        chord = (*sorted(mods),keys[-1].upper())
+        if chord in used:
+            raise ValueError('Duplicate shortcut for '+title)
+        used.add(chord)
+        if values.get(title,'').strip():
+            old = 'hl.bind(mainMod .. " + '+default+'",'
+            if src.count(old) != 1:
+                raise ValueError('Cannot find original shortcut for '+title)
+            replacements[old] = 'hl.bind("'+ ' + '.join(mods+[keys[-1]])+'",'
+    for old,new in replacements.items():
+        src = src.replace(old,new)
+    return src
+
+
 def edit(name, src, options):
     c = colors(*options['palette'])
     if name == ANCHORS:
@@ -71,6 +101,12 @@ def edit(name, src, options):
         change(r'^(\s*"height":\s*)\d+', options['height'])
         change(r'^(\s*)"margin-(?:top|bottom)"', '"margin-'+options['position']+'"')
     elif name == LUA:
+        if ed and ed.get('shortcuts'):
+            src = shortcuts(src,ed['shortcuts'])
+        if ed and options['bar'] and ed.get('blur'):
+            src += '\nhl.layer_rule({ match = { namespace = "waybar" }, blur = true, ignore_alpha = 0 })\n'
+        if not options['windows']:
+            return src
         change(r'^(\s*active_border\s*=\s*\{ colors = \{)[^}]+',
                f'"rgba({c["lavender"][1:]}ff)", "rgba({c["blue"][1:]}ff)"')
         change(r'^(\s*inactive_border\s*=\s*)"[^"]+"', f'"rgba({c["border"][1:]}ff)"')
@@ -109,6 +145,9 @@ def plan(root, options=None):
     updates = {}
     for name in FILES:
         enabled = options and options['bar' if name in (STYLE,BAR) else 'windows' if name == LUA else 'menus']
+        if name == LUA and options:
+            ed = options.get('editor',{})
+            enabled = enabled or (options['bar'] and ed.get('blur')) or any(ed.get('shortcuts',{}).values())
         if name == L1:
             enabled = options and (options.get('network') or options.get('battery'))
         elif name == ANCHORS:

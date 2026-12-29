@@ -15,8 +15,14 @@ import arch
 import preview
 import editor
 import live
+import app_pages
 
 HERE = Path(__file__).resolve().parent
+def bar_sources():
+    return tuple((HERE/name).read_bytes() for name in ('components.py','widgets.py','arch.py'))
+
+
+LOADED_BAR_SOURCES = bar_sources()
 CONF = Path(GLib.get_user_config_dir()) / 'hypr/hyprpaper.conf'
 BACKUP = CONF.with_suffix('.conf.tint-original')
 KEYS = ['gtk-theme', 'color-scheme', 'accent-color', 'icon-theme', 'font-name']
@@ -249,6 +255,7 @@ class Tint(Gtk.ApplicationWindow):
             self.position.set_selected(int(opt['position']=='bottom'))
             for key in ('height','radius','rounding'):
                 getattr(self,key).set_value(opt[key])
+            self.windows.set_active(arch.LUA in managed and opt.get('windows',True))
         self.editor = editor.Editor(self,root,managed,opt if prefs.exists() else {},tab)
         groups.append(button("Check Arch-Btw dependencies",self.check_packages))
         self.greeter = editor.Greeter(self,CONF.with_name('tint-login.json'),
@@ -302,6 +309,8 @@ class Tint(Gtk.ApplicationWindow):
             rgba = Gdk.RGBA()
             rgba.parse(opt['palette'][2])
             self.color.set_rgba(rgba)
+
+        self.app_pages = app_pages.AppPages(self,header,root/"tint"/"preferences.json")
 
     def responsive(self,surface,width,height):
         # Keep the split stable when the active panel or status text changes.
@@ -502,6 +511,8 @@ class Tint(Gtk.ApplicationWindow):
     def run(self, restore, arch_only=False):
         state = CONF.with_name('tint-settings.json')
         try:
+            if not restore and bar_sources() != LOADED_BAR_SOURCES:
+                raise ValueError('Tint was updated. Restart Tint before applying your changes.')
             options = self.options()
             commit = arch.plan(CONF.parent.parent, None if restore else options)
             prefs = CONF.with_name('tint-controls.json')

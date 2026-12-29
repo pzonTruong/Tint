@@ -1,8 +1,9 @@
 """Native controls for Waybar and popup styling."""
 import json
 from datetime import datetime
-from gi.repository import Gtk, Gdk, Pango, GLib
+from gi.repository import Gtk, Gdk, Pango, GLib, GObject
 import arch
+import widgets
 import preview
 import components as parts
 
@@ -40,6 +41,8 @@ class Editor:
         self.ed.setdefault('tints',{})
         self.ed.setdefault('sizes',{})
         self.ed.setdefault('padding',{})
+        self.ed.setdefault('edges',{})
+        self.ed.setdefault('separators',{})
         self.initial = {}
         try:
             original = managed[arch.BAR][0] if arch.BAR in managed else (root/arch.BAR).read_text()
@@ -47,15 +50,21 @@ class Editor:
             self.initial = parts.layout(config)
         except (ValueError,KeyError,OSError,TypeError):
             config = {}
+        saved_layout = self.ed.get('layout',{})
+        if saved_layout:
+            self.ed.setdefault('show_title','custom/media' not in saved_layout.get('hidden',[]))
         self.ed['layout'] = parts.migrate(self.ed.get('layout',self.initial),self.initial) if self.initial else {}
         self.ed.setdefault('font','JetBrainsMono Nerd Font')
         self.ed.setdefault('size',14)
         self.ed.setdefault('spacing',config.get('spacing',2))
         self.ed.setdefault('icon_size',config.get('wlr/taskbar',{}).get('icon-size',20))
 
-        def row(title,*fields):
+        def row(title,*fields,label_group=None):
             line = Gtk.Box(spacing=7)
-            line.append(Gtk.Label(label=title,xalign=0,hexpand=True,wrap=True))
+            label = Gtk.Label(label=title,xalign=0,hexpand=label_group is None,wrap=True)
+            if label_group is not None:
+                label_group.add_widget(label)
+            line.append(label)
             for field in fields:
                 line.append(field)
             page.append(line)
@@ -82,6 +91,52 @@ class Editor:
             row(title,b)
         self.swatches = {}
         self.color_row(row,'bar','Taskbar')
+        for key,title,lo,hi,default in [
+                ('opacity','Bar opacity · %',0,100,100),
+                ('app_opacity','App icon opacity · %',0,100,100),
+                ('app_border','App border · px',0,8,0),
+                ('app_radius','App corner radius · px',0,32,4)]:
+            field = spin(lo,hi,self.ed.get(key,default))
+            field.connect('value-changed',lambda b,k=key:self.set_field(k,b.get_value_as_int()))
+            row(title,field)
+        blur = Gtk.Switch(active=self.ed.get('blur',False))
+        blur.connect('notify::active',lambda b,*_:self.set_field('blur',b.get_active()))
+        row('Blur behind translucent bar',blur)
+
+        page = tab('Widgets')
+        page.append(Gtk.Label(label='Add widgets in Edit layout. Weather sends your city to wttr.in. GitHub shows public commits today (UTC).',wrap=True,xalign=0))
+        for key,title,hint in [('github','GitHub','Username'),('weather','Weather','City'),
+                               ('picture','Picture or GIF','Local file path')]:
+            field = Gtk.Entry(text=self.ed.get(key,''),placeholder_text=hint,width_chars=12,hexpand=True)
+            field.connect('changed',lambda b,k=key:self.set_field(k,b.get_text()))
+            if key=='picture':
+                row(title,field,button('Browse…',lambda _,f=field:self.choose_file(f.set_text)))
+            else:
+                row(title,field)
+
+        page = tab('Component icons')
+        def pack(icons):
+            updated = self.ed['icons'].copy()
+            for key in widgets.PACK:
+                updated.pop(key,None)
+            updated.update(icons)
+            self.set_field('icons',updated)
+            self.select()
+            pack_status.set_text(f'{len(icons)} icons selected' if icons else 'Original icons selected')
+        row('Nerd Font',button('Use pack',lambda _:pack(widgets.PACK)),
+            button('Original',lambda _:pack({})))
+        row('External pack',button('Import JSON…',lambda _:self.choose_file(lambda path:pack(widgets.read_pack(path)))))
+        pack_status = Gtk.Label(wrap=True,xalign=0)
+        page.append(pack_status)
+
+        page = tab('Arch-Btw shortcuts')
+        page.set_sensitive((root/arch.LUA).is_file())
+        page.append(Gtk.Label(label='Leave blank for the original binding. Check other Hyprland bindings for conflicts.',wrap=True,xalign=0))
+        bindings = self.ed.setdefault('shortcuts',{})
+        for title,default in arch.SHORTCUTS.items():
+            field = Gtk.Entry(text=bindings.get(title,''),placeholder_text='SUPER + '+default,width_chars=16)
+            field.connect('changed',lambda b,k=title:bindings.update({k:b.get_text().strip()}))
+            row(title,field)
         page = tab('Layout')
         self.open_button = button('Edit layout…',self.open_layout)
         self.open_button.set_sensitive(bool(self.initial))
@@ -108,6 +163,7 @@ class Editor:
         css = Gtk.CssProvider()
         load_css = getattr(css, "load_from_string", lambda text:css.load_from_data(text.encode()))
         load_css("""
+        .tint-audio-tabs button { min-width: 0; padding: 5px 10px; }
         .tint-lane { background: alpha(currentColor,0.045); border-radius: 12px; padding: 8px; }
         .tint-item { border-top: 3px solid transparent; border-bottom: 3px solid transparent; }
         .tint-before { border-top-color: @theme_selected_bg_color; }
@@ -162,7 +218,9 @@ class Editor:
         inspector.add_named(Gtk.Label(label='Select a component to edit its appearance or position.',
                                       css_classes=['dim-label']),'hint')
         self.inspector = inspector
-        self.detail = page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6)
+        self.detail = page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6,
+                                     halign=Gtk.Align.CENTER,css_classes=['tint-lane'])
+        detail_labels = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
         inspector.add_named(page,'settings')
         self.heading = Gtk.Label(xalign=0,css_classes=['heading'],hexpand=True,ellipsize=Pango.EllipsizeMode.END)
         top = Gtk.Box(spacing=6)
@@ -181,14 +239,18 @@ class Editor:
         self.tint = picker()
         self.tint.connect('notify::rgba',self.tint_changed)
         self.default_color = button('Default color',self.clear_color)
-        row('Icon or label',self.icon,self.tint,self.default_color)
+        self.icon.set_hexpand(True)
+        row('Icon or label',self.icon,self.tint,self.default_color,label_group=detail_labels)
         self.sizes = spin(8,44,14)
         self.padding = spin(0,40,10)
         for name in ('sizes','padding'):
             getattr(self,name).connect('value-changed',self.resize,name)
         self.pad_label = Gtk.Label(label='Padding (px)')
         row('Size (px)',self.sizes,self.pad_label,self.padding,
-            button('Reset',self.reset_size))
+            button('Reset',self.reset_size),label_group=detail_labels)
+        self.edge = dropdown(['Horizontal','Left','Right','Top','Bottom'],self.change_edge)
+        self.separator = dropdown(['None','Left','Right','Both'],self.change_separator)
+        row('Side',self.edge,Gtk.Label(label='Divider'),self.separator,label_group=detail_labels)
         self.clock_fields = {}
         for key,formats in parts.CLOCKS.items():
             labels = ['Original']+[datetime(2026,12,27,18,42,16).strftime(f) for f in formats]
@@ -197,6 +259,137 @@ class Editor:
                 field.set_selected(formats.index(self.ed['clocks'][key])+1)
             self.clock_fields[key] = field
             top.insert_child_after(field,self.heading)
+
+        self.audio_settings = button('Audio…',lambda _:self.audio_window.present())
+        top.insert_child_after(self.audio_settings,self.heading)
+        self.audio_window = Gtk.Window(title='Audio visualizer',transient_for=win,
+            modal=True,hide_on_close=True,destroy_with_parent=True,default_width=540,default_height=620)
+        header = Gtk.HeaderBar(show_title_buttons=False)
+        done = button('Done',lambda _:self.audio_window.close())
+        done.add_css_class('suggested-action')
+        header.pack_end(done)
+        self.audio_window.set_titlebar(header)
+        keys = Gtk.EventControllerKey()
+        keys.connect('key-pressed',lambda _,key,*args:
+                     (self.audio_window.close() or True) if key==Gdk.KEY_Escape else False)
+        self.audio_window.add_controller(keys)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=14,
+                      margin_top=16,margin_bottom=16,margin_start=18,margin_end=18)
+        self.audio_window.set_child(box)
+        self.audio_preview = Gtk.DrawingArea(content_height=58)
+        self.audio_preview.set_draw_func(self.draw_audio)
+        box.append(self.audio_preview)
+        tabs = Gtk.Stack(vhomogeneous=False,transition_type=Gtk.StackTransitionType.CROSSFADE)
+        box.append(Gtk.StackSwitcher(stack=tabs,halign=Gtk.Align.CENTER,css_classes=['tint-audio-tabs','linked']))
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,vexpand=True)
+        scroll.set_child(tabs)
+        box.append(scroll)
+        box.append(Gtk.Label(label='Apply your taskbar layout to save changes.',wrap=True,
+                             css_classes=['dim-label','caption']))
+
+        def section(name):
+            content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12,
+                              margin_start=6,margin_end=6,margin_top=6,margin_bottom=6)
+            tabs.add_titled(content,name,name)
+            return content
+
+        def toggle(key,label,default=False):
+            control = Gtk.Switch(active=self.ed.get(key,default),valign=Gtk.Align.CENTER)
+            control.connect('notify::active',lambda b,*_:self.set_field(key,b.get_active()))
+            row(label,control)
+            return control
+
+        page = section('Playback')
+        toggle('show_title','Track title',True)
+        modes = list(parts.PLAYBACK_MODES)
+        self.playback = Gtk.DropDown.new_from_strings(modes)
+        mode = self.ed.get('playback','Off')
+        self.playback.set_selected(modes.index(mode) if mode in modes else 0)
+        self.playback.connect('notify::selected',lambda b,*_:self.set_field('playback',modes[b.get_selected()]))
+        row('Playback buttons',self.playback)
+        self.show_previous = toggle('show_previous','Previous track')
+        self.show_next = toggle('show_next','Next track')
+        page.append(Gtk.Separator())
+        sensitivity = spin(1,150,self.ed.get('sensitivity',1))
+        sensitivity.connect('value-changed',lambda b:self.set_field('sensitivity',b.get_value_as_int()))
+        row('Visualizer sensitivity · %',sensitivity)
+
+        page = section('Text')
+        self.title_width = spin(64,400,parts.title_width(self.ed))
+        self.title_width.connect('value-changed',lambda b:self.set_field('title_width',b.get_value_as_int()))
+        row('Track title width · px',self.title_width)
+        self.title_speed = spin(5,150,self.ed.get('title_speed',30))
+        self.title_speed.connect('value-changed',lambda b:self.set_field('title_speed',b.get_value_as_int()))
+        row('Scroll speed · px/s',self.title_speed)
+        self.title_delay = Gtk.SpinButton.new_with_range(0,10,0.05)
+        self.title_delay.set_digits(2)
+        self.title_delay.set_value(self.ed.get('title_delay',1.25))
+        self.title_delay.connect('value-changed',lambda b:self.set_field('title_delay',round(b.get_value(),2)))
+        row('Delay at each end · seconds',self.title_delay)
+        page.append(Gtk.Label(label='Hover over a long title to pause scrolling. Move away to resume.',
+                              wrap=True,xalign=0,css_classes=['dim-label']))
+        page.append(Gtk.Separator())
+        page.append(Gtk.Label(label='Font size in pixels and text color',xalign=0,css_classes=['heading']))
+        self.label_fields = {}
+        self.syncing_labels = False
+        for part in parts.AUDIO_LABELS:
+            size = spin(8,36,parts.label_size(self.ed,part))
+            fill = picker()
+            fill.set_tooltip_text(parts.AUDIO_PARTS[part]+' color')
+            size.set_tooltip_text(parts.AUDIO_PARTS[part]+' font size')
+            size.connect('value-changed',self.label_changed,part,'size')
+            fill.connect('notify::rgba',lambda b,_,k=part:self.label_changed(b,k,'color'))
+            self.label_fields[part] = (size,fill)
+            row(parts.AUDIO_PARTS[part],size,fill,button('Reset',lambda _,k=part:self.reset_label(k)))
+
+        page = section('Progress')
+        self.show_elapsed = toggle('show_elapsed','Elapsed time')
+        self.show_duration = toggle('show_duration','Total track duration')
+        page.append(Gtk.Separator())
+        self.show_progress = toggle('show_progress','Show progress bar')
+        page.append(Gtk.Label(label='Click to jump or drag to preview a time. Release to seek.',
+                              wrap=True,xalign=0,css_classes=['dim-label']))
+        controls = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12)
+        page.append(controls)
+        self.show_progress.bind_property('active',controls,'sensitive',GObject.BindingFlags.SYNC_CREATE)
+        page = controls
+        self.seek_sizes = {}
+        for key,label,low,high,default in parts.SEEK_SIZES:
+            field = spin(low,high,self.ed.get(key,default))
+            scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL,low,high,1)
+            scale.set_hexpand(True)
+            scale.set_adjustment(field.get_adjustment())
+            field.connect('value-changed',lambda b,k=key:self.set_field(k,b.get_value_as_int()))
+            self.seek_sizes[key] = field
+            line = Gtk.Box(spacing=10)
+            line.append(Gtk.Label(label=label,xalign=0,width_chars=11))
+            line.append(scale)
+            line.append(field)
+            page.append(line)
+        self.seek_color = picker()
+        self.seek_color.connect('notify::rgba',self.seek_color_changed)
+        row('Fill color',button('Use accent',self.reset_seek_color),self.seek_color)
+        page.append(button('Reset progress style',self.reset_seek))
+
+        page = section('Order')
+        row('First item appears leftmost',button('Reset order',
+            lambda _:self.set_field('audio_order',list(parts.AUDIO_PARTS))))
+        self.audio_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=2)
+        page.append(self.audio_list)
+        self.audio_rows = {}
+        for key,title in parts.AUDIO_PARTS.items():
+            line = Gtk.Box(spacing=6)
+            name = Gtk.Label(label=title,xalign=0,hexpand=True)
+            line.append(name)
+            arrows = []
+            for delta,icon,desc in [(-1,'go-up-symbolic','Move left'),(1,'go-down-symbolic','Move right')]:
+                arrow = Gtk.Button(icon_name=icon,tooltip_text=desc+' · '+title)
+                arrow.connect('clicked',lambda _,k=key,d=delta:self.move_audio(k,d))
+                arrows.append(arrow)
+                line.append(arrow)
+            self.audio_rows[key] = (line,name,*arrows)
+            self.audio_list.append(line)
+        self.update_audio()
 
         page = tab('Panels')
         self.color_groups = [Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL) for _ in range(3)]
@@ -257,11 +450,13 @@ class Editor:
         c = arch.colors(self.win.preset.get_selected(),self.win.mode.get_selected(),hexcode(self.win.color))
         for (key,name),b in self.swatches.items():
             b.set_rgba(rgba(self.ed['colors'].get(key,{}).get(name,c[name])))
+        self.sync_seek_color()
         self.loading = False
 
     def custom(self,b,_,key,name):
         if not self.loading:
             self.ed['colors'].setdefault(key,{})[name] = hexcode(b)
+            self.sync_seek_color()
             self.focus(key)
 
     def clear_palette(self,key):
@@ -269,9 +464,140 @@ class Editor:
         self.refresh()
         self.focus(key)
 
+    def choose_file(self,callback):
+        def selected(dialog,result):
+            try:
+                path = dialog.open_finish(result).get_path()
+                if path:
+                    callback(path)
+            except GLib.Error:
+                return
+            except (OSError,ValueError) as exc:
+                self.win.status.set_text(str(exc))
+        Gtk.FileDialog().open(self.win,None,selected)
+
+    def move_audio(self,key,delta):
+        order = parts.audio_order(self.ed)
+        index = order.index(key)
+        if 0 <= index+delta < len(order):
+            order.insert(index+delta,order.pop(index))
+            self.set_field('audio_order',order)
+
+    def update_audio(self):
+        previous = None
+        items = parts.audio_items(self.ed)
+        for i,key in enumerate(parts.audio_order(self.ed)):
+            line,name,up,down = self.audio_rows[key]
+            self.audio_list.reorder_child_after(line,previous)
+            previous = line
+            active = any(parts.audio_part(item)==key for item in items)
+            name.set_text(parts.AUDIO_PARTS[key]+('' if active else ' · hidden'))
+            name.set_sensitive(active)
+            up.set_sensitive(i>0)
+            down.set_sensitive(i<len(self.audio_rows)-1)
+        self.audio_preview.queue_draw()
+
+    def seek_color_changed(self,field,*_):
+        if not self.loading and not self.syncing_color:
+            self.set_field('seek_color',hexcode(field))
+
+    def reset_seek_color(self,*_):
+        self.ed.pop('seek_color',None)
+        self.sync_seek_color()
+        self.audio_preview.queue_draw()
+        self.focus()
+
+    def label_changed(self,field,part,prop):
+        if not self.syncing_labels:
+            value = hexcode(field) if prop=='color' else field.get_value_as_int()
+            self.set_field(part+'_'+prop,value)
+
+    def reset_label(self,part):
+        for prop in ('size','color'):
+            self.ed.pop(part+'_'+prop,None)
+        self.sync_labels()
+        self.update_audio()
+        self.focus()
+
+    def sync_labels(self):
+        self.syncing_labels = True
+        for part,(size,fill) in self.label_fields.items():
+            default = parts.AUDIO_LABELS[part][1]
+            size.set_value(parts.label_size(self.ed,part))
+            fill.set_rgba(rgba(self.ed.get(part+'_color',hexcode(self.swatches['bar',default]))))
+        self.syncing_labels = False
+
+    def sync_seek_color(self):
+        self.sync_labels()
+        self.syncing_color = True
+        self.seek_color.set_rgba(rgba(self.ed.get('seek_color',hexcode(self.swatches['bar','lavender']))))
+        self.syncing_color = False
+
+    def reset_seek(self,*_):
+        for key,_,_,_,default in parts.SEEK_SIZES:
+            self.seek_sizes[key].set_value(default)
+        self.reset_seek_color()
+
+    def draw_audio(self,area,ctx,width,height):
+        def ink(value,alpha=1):
+            ctx.set_source_rgba(*(v/255 for v in bytes.fromhex(value[1:])),alpha)
+        def color(key):
+            return hexcode(self.swatches['bar',key])
+        ink(color('base'))
+        ctx.paint()
+        ctx.select_font_face('JetBrainsMono Nerd Font')
+        ctx.set_font_size(14)
+        items = parts.audio_items(self.ed)
+        labels = parts.audio_samples()
+        sizes = []
+        for key in items:
+            part = parts.audio_part(key)
+            ctx.set_font_size(parts.label_size(self.ed,part))
+            if part=='title':
+                sizes.append(parts.title_width(self.ed)-12)
+            elif part=='progress':
+                sizes.append(self.ed.get('seek_width',110))
+            else:
+                sizes.append(ctx.text_extents(labels[key]).x_advance)
+        total = sum(sizes)+12*(len(items)-1)
+        zoom = min(1,(width-20)/max(1,total))
+        ctx.translate((width-total*zoom)/2,height/2)
+        ctx.scale(zoom,zoom)
+        for key,w in zip(items,sizes):
+            if key=='cffi/tint-seek':
+                fill = self.ed.get('seek_color',color('lavender'))
+                thickness = self.ed.get('seek_height',4)
+                ctx.set_line_width(thickness)
+                ctx.set_line_cap(1)
+                x = 8+(w-16)*0.42
+                for end,opacity in ((w-8,0.24),(x,1)):
+                    ink(fill,opacity)
+                    ctx.move_to(8,0)
+                    ctx.line_to(end,0)
+                    ctx.stroke()
+                ctx.arc(x,0,thickness/2+2,0,6.284)
+                ctx.fill()
+            else:
+                part = parts.audio_part(key)
+                default = parts.AUDIO_LABELS.get(part,(None,'text'))[1]
+                ink(self.ed.get(part+'_color',color(default)))
+                ctx.set_font_size(parts.label_size(self.ed,part))
+                ctx.save()
+                if part=='title':
+                    ctx.rectangle(0,-height/2,w,height)
+                    ctx.clip()
+                ctx.move_to(0,parts.label_size(self.ed,part)*0.35)
+                ctx.show_text(labels[key])
+                ctx.restore()
+            ctx.translate(w+12,0)
+
     def set_field(self,key,value):
         self.ed[key] = value
+        self.update_audio()
+        if key=='icon_size':
+            self.ed['sizes'].pop('wlr/taskbar',None)
         if key in ('size','icon_size'):
+            self.sync_labels()
             self.select()
         self.focus()
 
@@ -521,6 +847,7 @@ class Editor:
             return
         self.loading = True
         self.heading.set_text(parts.NAMES.get(self.key,self.key))
+        self.audio_settings.set_visible(self.key=='cava')
         for i,side in enumerate(parts.SIDES[:3]):
             items = self.ed['layout'][side]
             if self.key in items:
@@ -530,12 +857,14 @@ class Editor:
                 self.next.set_sensitive(items[-1]!=self.key)
         for key,field in self.clock_fields.items():
             field.set_visible(key==self.key)
-        inherited = self.ed['icon_size'] if self.key in ('wlr/taskbar','tray') else self.ed['size']
-        for name,default in [('sizes',inherited),('padding',10)]:
+        inherited = 24 if self.key=='image#widget' else self.ed['icon_size'] if self.key in ('wlr/taskbar','tray') else self.ed['size']
+        for name,default in [('sizes',inherited),('padding',7 if self.key in widgets.MODULES else 10)]:
             field = getattr(self,name)
             field.set_sensitive(self.key in parts.SELECTORS)
             field.set_value(self.ed[name].get(self.key,default))
-        self.icon.set_sensitive(self.key in parts.NAMES and self.key not in ('wlr/taskbar','group/clock-alerts','tray'))
+        self.edge.set_selected(0)
+        self.separator.set_selected(['none','left','right','both'].index(self.ed['separators'].get(self.key,'none')))
+        self.icon.set_sensitive(self.key in parts.NAMES and self.key not in ('wlr/taskbar','group/clock-alerts','tray','cava','image#widget'))
         self.icon.set_text(self.ed['icons'].get(self.key,''))
         self.tint.set_sensitive(self.key in parts.SELECTORS)
         self.tint.set_rgba(rgba(self.ed['tints'].get(self.key,hexcode(self.swatches['bar','text']))))
@@ -587,13 +916,40 @@ class Editor:
     def reset(self,*_):
         self.change_layout({s:list(items) for s,items in self.initial.items()},None)
 
-    def resize(self,b,name):
+    def change_edge(self,b,*_):
+        if self.loading or self.key is None:
+            return
+        self.loading = True
+        index = b.get_selected()
+        value = parts.padding(self.ed,self.key)[index-1] if index else self.ed['padding'].get(
+            self.key,7 if self.key in widgets.MODULES else 10)
+        self.padding.set_value(value)
+        self.loading = False
+
+    def change_separator(self,b,*_):
         if not self.loading:
-            self.ed[name][self.key] = b.get_value_as_int()
+            self.ed['separators'][self.key] = ['none','left','right','both'][b.get_selected()]
             self.focus()
 
+    def resize(self,b,name):
+        if self.loading:
+            return
+        value = b.get_value_as_int()
+        if name == 'padding':
+            edges = self.ed['edges'].setdefault(self.key,{})
+            index = self.edge.get_selected()
+            if index:
+                edges[['left','right','top','bottom'][index-1]] = value
+            else:
+                for side in ('left','right'):
+                    edges.pop(side,None)
+                self.ed[name][self.key] = value
+        else:
+            self.ed[name][self.key] = value
+        self.focus()
+
     def reset_size(self,*_):
-        for name in ('sizes','padding'):
+        for name in ('sizes','padding','edges','separators'):
             self.ed[name].pop(self.key,None)
         self.select()
         self.focus()

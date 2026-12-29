@@ -1,12 +1,15 @@
 """Arch-Btw module layout and popup styles."""
 import json
+from pathlib import Path
+import widgets
 import re
 from datetime import datetime
 
 SIDES = ['left','center','right','hidden']
-NAMES = dict(zip('custom/launcher hyprland/workspaces wlr/taskbar group/clock-alerts custom/media cpu memory disk battery group/volume pulseaudio#microphone custom/connectivity custom/notification custom/language clock#date clock#time'.split(),
-                 'Launcher Workspaces Apps Timers Media CPU Memory Disk Battery Volume Microphone Wi-Fi Notifications Language Date Time'.split()))
+NAMES = dict(zip('custom/launcher hyprland/workspaces wlr/taskbar group/clock-alerts cpu memory disk battery group/volume pulseaudio#microphone custom/connectivity custom/notification custom/language clock#date clock#time'.split(),
+                 'Launcher Workspaces Apps Timers CPU Memory Disk Battery Volume Microphone Wi-Fi Notifications Language Date Time'.split()))
 EXTRAS = {
+    **widgets.MODULES,
     'tray': ('System tray', {'icon-size': 18, 'spacing': 8}),
     'backlight': ('Brightness', {'format': '{percent}%'}),
     'temperature': ('Temperature', {'format': '{temperatureC}°C'}),
@@ -15,7 +18,7 @@ EXTRAS = {
     'power-profiles-daemon': ('Power profile', {'format': '{profile}'}),
 }
 NAMES.update({k:v[0] for k,v in EXTRAS.items()})
-SELECTORS = {'hyprland/workspaces':'#workspaces button','wlr/taskbar':'#taskbar button',
+SELECTORS = {'cava':'#custom-spectrum','custom/media':'#custom-media','network#speed':'#network.speed','image#widget':'#image.widget','hyprland/workspaces':'#workspaces button','wlr/taskbar':'#taskbar button',
              'group/clock-alerts':'#custom-clock-status','group/volume':'#pulseaudio',
              'pulseaudio#microphone':'#pulseaudio.microphone','clock#date':'#clock.date',
              'clock#time':'#clock.time'}
@@ -26,11 +29,25 @@ CLOCKS = {'clock#time':['%H:%M','%I:%M %p','%H:%M:%S','%I:%M:%S %p'],
           'clock#date':['%a %d %b','%A, %B %d','%d/%m/%Y','%m/%d/%Y','%Y-%m-%d']}
 
 
+def merge_audio(positions):
+    # Keep an existing analyzer in place, otherwise reuse the old title slot.
+    visible = sum((positions[s] for s in SIDES[:3]),[])
+    replace_title = 'custom/media' in visible and 'cava' not in visible
+    for side,items in positions.items():
+        if replace_title:
+            positions[side] = ['cava' if k=='custom/media' else k for k in items if k!='cava']
+        else:
+            positions[side] = [k for k in items if k!='custom/media']
+
+
 def layout(config):
     result = {side:[] for side in SIDES}
     for side in SIDES[:3]:
         for key in config['modules-'+side]:
+            if key in ('group/audio','custom/spectrum'):
+                key = 'cava'
             result[side].extend(config[key]['modules'] if key == 'group/hardware' else [key])
+    merge_audio(result)
     visible = sum(result.values(),[])
     result['hidden'] = [k for k in NAMES if k not in visible and (k in EXTRAS or k in config)]
     return result
@@ -39,6 +56,7 @@ def layout(config):
 def migrate(saved,initial):
     # Older Tint layouts only recorded components already present on the bar.
     positions = {s:list(saved[s]) for s in SIDES}
+    merge_audio(positions)
     known = sum(positions.values(),[])
     positions['hidden'].extend(k for k in initial['hidden'] if k not in known)
     return positions
@@ -55,6 +73,86 @@ def palette(options, key, defaults):
     return {**defaults, **{name:color(value) for name,value in custom.items()}}
 
 
+PLAYBACK_MODES = {
+    'Off': (),
+    'Play / Pause': ('play-pause',),
+    'Play only': ('play',),
+    'Pause only': ('pause',),
+    'Separate buttons': ('play','pause'),
+}
+TRANSPORT = {'previous':('','Previous track'), 'play-pause':('','Play / Pause'), 'play':('','Play'),
+             'pause':('','Pause'), 'next':('','Next track')}
+
+
+def audio_actions(ed):
+    actions = PLAYBACK_MODES.get(ed.get('playback','Off'),())
+    if ed.get('show_previous'):
+        actions = ('previous',) + actions
+    return actions + (('next',) if ed.get('show_next') else ())
+
+
+AUDIO_PARTS = {'visualizer':'Visualizer', 'title':'Track title',
+               'elapsed':'Elapsed time', 'progress':'Progress bar', 'duration':'Total duration',
+               'previous':'Previous', 'playback':'Play / Pause', 'next':'Next'}
+
+
+def audio_order(ed):
+    saved = list(ed.get('audio_order',[]))
+    # Place new labels around the seek bar in pre-existing custom orders.
+    if 'progress' in saved:
+        if 'elapsed' not in saved:
+            saved.insert(saved.index('progress'),'elapsed')
+        if 'duration' not in saved:
+            saved.insert(saved.index('progress')+1,'duration')
+    return list(dict.fromkeys([k for k in saved if k in AUDIO_PARTS]+list(AUDIO_PARTS)))
+
+
+SEEK_SIZES = [('seek_width','Width · px',64,320,110),('seek_height','Height · px',2,10,4)]
+
+
+def audio_part(item):
+    return {'custom/spectrum':'visualizer','cffi/tint-title':'title','cffi/tint-seek':'progress',
+            'custom/audio-elapsed':'elapsed','custom/audio-duration':'duration',
+            'custom/audio-next':'next','custom/audio-previous':'previous'}.get(item,'playback')
+
+
+def audio_samples():
+    samples = {'custom/spectrum':'▂▃▆█▃▅','cffi/tint-title':'Now playing',
+               'cffi/tint-seek':'━━━●─────','custom/audio-elapsed':'1:24','custom/audio-duration':'3:20'}
+    samples.update({'custom/audio-'+action:v[0] for action,v in TRANSPORT.items()})
+    return samples
+
+
+AUDIO_LABELS = {'title':('tint-title','lavender'), 'elapsed':('custom-audio-elapsed','text'),
+                'duration':('custom-audio-duration','text')}
+
+
+def label_size(ed,part):
+    return max(8,min(36,int(ed.get(part+'_size',ed['size']))))
+
+
+def title_width(ed):
+    return max(64,min(400,int(ed.get('title_width',200))))
+
+
+AUDIO_TIMES = {'elapsed':'position','duration':'mpris:length'}
+
+
+def audio_items(ed):
+    items = {'visualizer':['custom/spectrum']}
+    if ed.get('show_title',True):
+        items['title'] = ['cffi/tint-title']
+    for part in AUDIO_TIMES:
+        if ed.get('show_'+part):
+            items[part] = ['custom/audio-'+part]
+    if ed.get('show_progress'):
+        items['progress'] = ['cffi/tint-seek']
+    for action in audio_actions(ed):
+        part = audio_part('custom/audio-'+action)
+        items.setdefault(part,[]).append('custom/audio-'+action)
+    return [item for part in audio_order(ed) for item in items.get(part,[])]
+
+
 def config(src, ed):
     obj = json.loads(src)
     initial = layout(obj)
@@ -63,11 +161,65 @@ def config(src, ed):
     if sorted(sum(initial.values(),[])) != sorted(sum((positions[s] for s in SIDES),[])):
         raise ValueError('Waybar modules changed. Reset the component layout first.')
     for key in active:
-        if key in EXTRAS and key not in obj:
+        if key in widgets.MODULES:
+            obj[key] = widgets.settings(key,ed)
+        elif key in EXTRAS and key not in obj:
             obj[key] = EXTRAS[key][1].copy()
-    if positions != initial:
+    if positions != initial or any(k in obj['modules-'+side] for side in SIDES[:3]
+                                   for k in ('custom/media','group/audio','custom/spectrum')):
         for side in SIDES[:3]:
             obj['modules-'+side] = positions[side]
+    # Keep the saved editor ID stable across the switch from native CAVA.
+    if 'cava' in active:
+        obj['custom/spectrum'] = obj.pop('cava')
+        module = 'custom/spectrum'
+        children = [k for k in audio_items(ed) if k!='cffi/tint-title' or 'custom/media' in obj]
+        plugin = Path(__file__).resolve().with_name('tint-audio-v4.so')
+        if ('cffi/tint-title' in children or ed.get('show_progress')) and not plugin.is_file():
+            raise ValueError('Run ./build-seek.sh in Tint to build the audio widgets.')
+        if 'cffi/tint-title' in children:
+            media = obj['custom/media']
+            obj['cffi/tint-title'] = {'module_path':str(plugin),'title-width':title_width(ed),
+                                      'scroll-speed':max(5,min(150,int(ed.get('title_speed',30)))),
+                                      'scroll-delay-ms':max(0,min(10000,round(ed.get('title_delay',1.25)*1000))),
+                                      **{k:v for k,v in media.items() if k.startswith('on-')}}
+        if ed.get('show_progress'):
+            seek = obj['cffi/tint-seek'] = {'module_path':str(plugin)}
+            for key,_,low,high,default in SEEK_SIZES:
+                seek[key.replace('seek_','track-')] = max(low,min(high,int(ed.get(key,default))))
+        for part,field in AUDIO_TIMES.items():
+            if ed.get('show_'+part):
+                fmt = '{{duration('+field+')}}'
+                obj['custom/audio-'+part] = {
+                    'exec':"playerctl -p playerctld metadata -f '"+fmt+"' 2>/dev/null || echo",
+                    'interval':1, 'format':'{}', 'hide-empty-text':True,
+                    'tooltip-format':AUDIO_PARTS[part],
+                }
+        for action in audio_actions(ed):
+            key = 'custom/audio-'+action
+            glyph,title = TRANSPORT[action]
+            obj[key] = {'format':glyph,'tooltip-format':title,
+                        'on-click':'playerctl '+action}
+            if action == 'play-pause':
+                # Unqualified --follow can select a different MPRIS player
+                # than the track title. Recheck after clicks and player changes.
+                obj[key] = {
+                    'exec': """if [ "$(playerctl -p playerctld status 2>/dev/null || playerctl status 2>/dev/null)" = Playing ]; then
+    echo '{"text":"","tooltip":"Pause"}'
+else
+    echo '{"text":"","tooltip":"Play"}'
+fi""",
+                    'interval':1,'return-type':'json','format':'{}',
+                    'on-click':'playerctl play-pause','exec-on-event':True,
+                }
+        if len(children)>1:
+            module = 'group/audio'
+            obj[module] = {'orientation':'horizontal','modules':children}
+        for side in SIDES[:3]:
+            obj['modules-'+side] = [module if k=='cava' else k for k in obj['modules-'+side]]
+    # Both old and new Waybar default to the root filesystem.
+    if obj.get('disk',{}).get('path') == '/':
+        del obj['disk']['path']
     obj['spacing'] = int(ed['spacing'])
     for key, fmt in ed['clocks'].items():
         if key not in active:
@@ -101,17 +253,71 @@ def config(src, ed):
     return json.dumps(obj,ensure_ascii=False,indent=2)+'\n'
 
 
+def padding(ed,key):
+    base = ed.get('padding',{}).get(key,7 if key in widgets.MODULES else 0)
+    sides = ed.get('edges',{}).get(key,{})
+    return [sides.get(side,base if side in ('left','right') else 0)
+            for side in ('left','right','top','bottom')]
+
+
 def styles(src, ed):
+    # Older managed stylesheets include the original hard-coded dividers.
+    src = src.replace('#clock, #custom-language {\n    border-left: 1px solid @border;\n}','')
     family = ed['font']
     if re.search(r'["\\\n\r]',family):
         raise ValueError('Invalid font family')
     src += f'\n* {{ font-family: "{family}", "JetBrainsMono Nerd Font", monospace; font-size: {int(ed["size"])}px; }}\n'
     for key,size in ed.get('sizes',{}).items():
         src += f'window#waybar {SELECTORS[key]} {{ font-size: {int(size)}px; }}\n'
+    pad_targets = SELECTORS.copy()
+    if len(audio_items(ed))>1:
+        pad_targets['cava'] = '#audio'
     for key,pad in ed.get('padding',{}).items():
-        src += f'window#waybar {SELECTORS[key]} {{ padding: 0 {int(pad)}px; }}\n'
+        src += f'window#waybar {pad_targets[key]} {{ padding: 0 {int(pad)}px; }}\n'
     for key,value in ed['tints'].items():
         src += f'window#waybar {SELECTORS[key]} {{ color: {color(value)}; }}\n'
+    for key in widgets.MODULES:
+        if key not in ed.get('padding',{}):
+            src += f'window#waybar {pad_targets[key]} {{ padding: 0 7px; }}\n'
+    for key,edges in ed.get('edges',{}).items():
+        for side in ('left','right','top','bottom'):
+            if side in edges:
+                src += f'window#waybar {pad_targets[key]} {{ padding-{side}: {int(edges[side])}px; }}\n'
+    containers = {'wlr/taskbar':'#taskbar','hyprland/workspaces':'#workspaces',
+                  'group/volume':'#volume','group/clock-alerts':'#clock-alerts'}
+    if len(audio_items(ed))>1:
+        containers['cava'] = '#audio'
+    for key,mode in ed.get('separators',{}).items():
+        selector = containers.get(key,SELECTORS[key])
+        for side in ('left','right'):
+            if mode in (side,'both'):
+                src += f'window#waybar {selector} {{ border-{side}: 1px solid @border; }}\n'
+    for part,(selector,default) in AUDIO_LABELS.items():
+        if ed.get('show_'+part,part=='title'):
+            fill = color(ed[part+'_color']) if part+'_color' in ed else '@'+default
+            pad = '' if part=='title' else ' padding: 0 4px;'
+            src += f'window#waybar #{selector} {{ font-size: {label_size(ed,part)}px; color: {fill};{pad} }}\n'
+    if ed.get('show_title',True):
+        src += 'window#waybar #tint-title:hover { background-color: @hover; }\n'
+    for action in audio_actions(ed):
+        selector = 'window#waybar #custom-audio-'+action
+        src += f'{selector} {{ padding: 0 6px; min-width: 16px; border-radius: 5px; }}\n'
+        src += f'{selector}:hover {{ background-color: @hover; color: @lavender; }}\n'
+    if ed.get('show_progress'):
+        fill = color(ed['seek_color']) if 'seek_color' in ed else '@lavender'
+        src += f'window#waybar #tint-seek {{ color: {fill}; }}\n'
+    opacity = int(ed.get('opacity',100))/100
+    apps = int(ed.get('app_opacity',100))/100
+    border = int(ed.get('app_border',0))
+    radius = int(ed.get('app_radius',4))
+    src += f"""
+window#waybar {{ background-color: alpha(@base, {opacity}); }}
+window#waybar #taskbar button image {{ opacity: {apps}; }}
+"""
+    if border:
+        src += f'window#waybar #taskbar button {{ border: {border}px solid @lavender; }}\n'
+    if border or 'app_radius' in ed:
+        src += f'window#waybar #taskbar button {{ border-radius: {radius}px; }}\n'
     return src
 
 
@@ -175,8 +381,12 @@ def sample(key,ed,data=None):
     if key in CLOCKS:
         text = datetime.now().strftime(ed['clocks'].get(key,CLOCKS[key][0]))
     else:
-        text = {'cpu':'12%','memory':'40%','disk':'52%','battery':'86%','custom/language':'EN',
+        text = {'network#speed':'↓ 2 MB/s ↑ 80 KB/s',
+                'custom/weather':'21°C','custom/github':'@'+(ed.get('github') or 'user')+' · 3','image#widget':'▣','cpu':'12%','memory':'40%','disk':'52%','battery':'86%','custom/language':'EN',
                 'group/volume':'65%','hyprland/workspaces':'1 2 3'}.get(key,'')
+    if key=='cava':
+        samples = audio_samples()
+        text = '  '.join(samples[k] for k in audio_items(ed))
     if key in ('cpu','memory','disk','group/volume'):
         text = data.get(key,'—')
     if key=='battery':

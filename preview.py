@@ -181,7 +181,7 @@ def scene(ctx, win,frame,screen_height,bar_only=False):
     if bar_only:
         h = min(h,screen_height-6)
         y = (screen_height-h)/2
-    panel(5,y,590,h,opt['radius']*.6 if opt['bar'] else 3,c['base'])
+    panel(5,y,590,h,opt['radius']*.6 if opt['bar'] else 3,c['base'],ed.get('opacity',100)/100 if opt['bar'] else 1)
     if opt['bar'] and ed['layout']:
         size = min(h*.65,ed['size']*.64)
         ctx.select_font_face(ed['font'])
@@ -197,9 +197,9 @@ def scene(ctx, win,frame,screen_height,bar_only=False):
             for key,text in items:
                 px = ed['sizes'].get(key,ed['icon_size'] if key=='wlr/taskbar' else ed['size'])
                 sizes.append(min(h*.9,px*.64))
-                pads.append(ed['padding'].get(key,0)*.5)
+                pads.append([v*.5 for v in parts.padding(ed,key)])
                 ctx.set_font_size(sizes[-1])
-                widths.append(ctx.text_extents(text).x_advance+2*pads[-1])
+                widths.append(ctx.text_extents(text).x_advance+sum(pads[-1][:2]))
             total = sum(widths)+gap*max(0,len(items)-1)
             if side == 'center':
                 half = min(92,total/2)
@@ -217,7 +217,12 @@ def scene(ctx, win,frame,screen_height,bar_only=False):
             x = 0
             for (key,text),w,size,pad in zip(items,widths,sizes,pads):
                 default = c['lavender'] if key in ('custom/launcher','clock#time','cpu') else c['text']
-                label(x+pad,size*.34,text,ed['tints'].get(key,default),size,ed['font'])
+                left,right,top,bottom = pad
+                divider = ed.get('separators',{}).get(key)
+                for edge,pos in [('left',x),('right',x+w)]:
+                    if divider in (edge,'both'):
+                        panel(pos,-h*.35,1,h*.7,0,c['border'])
+                label(x+left,size*.34+(top-bottom)/2,text,ed['tints'].get(key,default),size,ed['font'])
                 x += w+gap
             ctx.restore()
     else:
