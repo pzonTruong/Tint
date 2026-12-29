@@ -1,3 +1,5 @@
+<img src="docs/mint-tea.png" width="96" align="right" alt="Mint Tea icon">
+
 # Tint
 
 **A native GTK 4 appearance editor for Arch Linux and Hyprland.**
@@ -5,6 +7,14 @@
 Choose a wallpaper, match the desktop colors to it, and arrange Waybar with a live layout preview. Tint integrates with [Arch-Btw](https://github.com/pzonTruong/arch-btw), the companion Hyprland configuration for Waybar, Rofi and desktop panels.
 
 [Download Tint 0.5.1](https://github.com/pzonTruong/Tint/releases/tag/v0.5.1) · [Explore Arch-Btw](https://github.com/pzonTruong/arch-btw#preview) · [Report an issue](https://github.com/pzonTruong/Tint/issues)
+
+## Demo
+
+Try moving the battery indicator next to the clock on an Arch-Btw desktop.
+
+1. Open **Desktop → Arch-Btw → Components → Edit layout**.
+2. Drag **Battery** into the clock’s column and drop it just above **Time**. The preview shows Battery to the left of Time.
+3. Select **Battery** to adjust its color and padding. Choose **Done**, then **Apply Arch-Btw only** to save the layout and keep your wallpaper.
 
 <p align="center">
   <img src="docs/taskbar-layout.png" width="720" alt="Tint taskbar editor showing Left, Center and Right columns, a preview of the bar, and controls for the selected Battery component">
@@ -88,3 +98,7 @@ ARCH_CONFIG=../arch-btw/config python3 -m unittest test_tint test_live test_arch
 ```
 
 Tests use temporary configuration files and in-memory GTK settings. The bundled [sunrise wallpaper](https://github.com/pzonTruong/arch-btw/blob/main/assets/sunrise.png) comes from Arch-Btw.
+
+## License
+
+Tint is available under the [MIT License](LICENSE).
