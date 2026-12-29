@@ -12,15 +12,33 @@ Choose a wallpaper, match the desktop colors to it, and arrange Waybar with a li
 
 ## Demo
 
-Try moving the battery indicator next to the clock on an Arch-Btw desktop.
+Use the preview menu to switch between the desktop, panels and login screen. Try these changes before applying them.
+
+### Match your desktop to a wallpaper
+
+In **Desktop**, select **Choose image…** and pick a wallpaper. Turn on **Match wallpaper** to let Tint choose a color scheme. To compare your own colors, turn it off and try **Dark** with a contrasting accent under **Mode and accent**.
+
+### Compare your draft with the running desktop
+
+Turn on **Live desktop** to see your open windows. Toggle **Show edits** to compare the proposed wallpaper and taskbar with your current setup. Live capture can show private windows, so turn it off before sharing your screen.
+
+### Rearrange Waybar on Arch-Btw
 
 1. Open **Desktop → Arch-Btw → Components → Edit layout**.
-2. Drag **Battery** into the clock’s column and drop it just above **Time**. The preview shows Battery to the left of Time.
-3. Select **Battery** to adjust its color and padding. Choose **Done**, then **Apply Arch-Btw only** to save the layout and keep your wallpaper.
+2. Drag **Battery** just above **Time** in the same column. The preview places the battery indicator to the left of the clock.
+3. Select **Battery** to adjust its color and padding, then choose **Done**. To save the layout without changing your wallpaper, choose **Apply Arch-Btw only**.
 
 <p align="center">
   <img src="docs/taskbar-layout.png" width="720" alt="Tint taskbar editor showing Left, Center and Right columns, a preview of the bar, and controls for the selected Battery component">
 </p>
+
+### Preview Wi-Fi, battery and notifications
+
+Select **Wi-Fi** or **Battery** to see the panel design with readings from your machine. Switch to **Notifications** to see sample messages. Choose **Open panel** to compare the preview with the installed panel’s current style.
+
+### Customize the Sunrise login screen
+
+With the Sunrise SDDM theme installed, select **Sunrise login**. Try a separate wallpaper, then adjust the clock and typeface in the preview. [Applying login changes](#login-screen) affects all users.
 
 ## Install on Arch Linux
 
