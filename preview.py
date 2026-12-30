@@ -1,7 +1,7 @@
 """Scaled illustrations of Arch-Btw and the Sunrise greeter."""
 import math
 from gi.repository import Gdk, Pango, PangoCairo
-import arch
+from integrations import arch_btw as arch
 import components as parts
 
 
@@ -172,6 +172,35 @@ def scene(ctx, win,frame,screen_height,bar_only=False):
         ctx.line_to(175,188)
         ctx.stroke()
         return
+    if 'bar' not in win.features and not bar_only and win.view.get_selected() == 0:
+        if not frame:
+            # A sample Files window shows the chosen font, scheme and accent.
+            face = win.font.get_font_desc().get_family()
+            text = '#f3f3f6' if dark else '#292931'
+            base = '#25252a' if dark else '#fafafa'
+            rail = '#34343c' if dark else '#ececf0'
+            panel(124,77,352,196,16,'#15101f',.16)
+            panel(126,70,348,194,14,base)
+            panel(126,70,114,194,14,rail)
+            panel(223,70,17,194,0,rail)
+            label(143,97,'Files',text,14,face)
+            panel(134,110,98,27,7,accent,.23)
+            panel(134,117,3,13,1,accent)
+            for i,title in enumerate(('Home','Recent','Starred','Trash')):
+                label(146,128+30*i,title,text,12,face)
+            label(256,97,'Home',text,14,face)
+            panel(442,81,20,20,10,rail)
+            label(448,95,'×',text,13)
+            for i,title in enumerate(('Documents','Pictures','Music')):
+                x = 256+69*i
+                panel(x+6,140,21,11,3,accent)
+                panel(x+6,145,44,31,4,accent)
+                panel(x+6,146,44,9,3,'#ffffff',.22)
+                label(x+(0,8,13)[i],196,title,text,10,face)
+            panel(257,230,199,5,2,rail)
+            panel(257,230,124,5,2,accent)
+            label(257,249,'3 folders',text,10,face)
+        return
     c = arch.colors(*(opt['palette'] if opt['bar'] else (3,True,accent)))
     ed = opt['editor']
     if opt['bar']:
@@ -233,8 +262,8 @@ def scene(ctx, win,frame,screen_height,bar_only=False):
         return
     ctx.translate(0, screen_height/2 - 148)
     if win.view.get_selected() >= 2:
-        i = win.view.get_selected()-2
-        key = parts.PANELS[i]
+        key = win.panel_keys[win.view.get_selected()-2]
+        i = parts.PANELS.index(key)
         colors = parts.palette(opt,key,arch.colors(*opt['palette']))
         lines = win.stream.data.get(key,['Reading device status…']) if i<2 else ['Notification preview','Clear all']
         top = 148-(68+len(lines)*23)/2
@@ -260,6 +289,8 @@ def scene(ctx, win,frame,screen_height,bar_only=False):
         panel(98,83,246,124,opt['rounding']*.6,arch.colors(*opt['palette'])['lavender'])
         panel(100,85,242,120,opt['rounding']*.6,'#202331' if dark else '#f6f5fc')
         label(113,107,'Files', '#ffffff' if dark else '#222334',12,win.font.get_font_desc().get_family())
+    if 'menus' not in win.features:
+        return
     panel(190,96,220,104,7,menus['base'],.94)
     label(207,119,'Search apps…',menus['text'],12)
     panel(200,131,200,26,4,menus['lavender'])

@@ -2,7 +2,7 @@
 import json
 from datetime import datetime
 from gi.repository import Gtk, Gdk, Pango, GLib, GObject
-import arch
+from integrations import arch_btw as arch
 import widgets
 import preview
 import components as parts
@@ -45,12 +45,23 @@ class Editor:
         self.ed.setdefault('separators',{})
         self.initial = {}
         try:
+            if 'bar' not in win.features:
+                raise ValueError('Waybar unavailable')
             original = managed[arch.BAR][0] if arch.BAR in managed else (root/arch.BAR).read_text()
             config = json.loads(original)
             self.initial = parts.layout(config)
         except (ValueError,KeyError,OSError,TypeError):
             config = {}
         saved_layout = self.ed.get('layout',{})
+        if not saved_layout:
+            audio = config.get('group/audio',{}).get('modules',[])
+            for part in ('previous','next','elapsed','duration'):
+                if 'custom/audio-'+part in audio:
+                    self.ed.setdefault('show_'+part,True)
+            if 'cffi/tint-seek' in audio:
+                self.ed.setdefault('show_progress',True)
+            if 'custom/audio-play-pause' in audio:
+                self.ed.setdefault('playback','Play / Pause')
         if saved_layout:
             self.ed.setdefault('show_title','custom/media' not in saved_layout.get('hidden',[]))
         self.ed['layout'] = parts.migrate(self.ed.get('layout',self.initial),self.initial) if self.initial else {}
@@ -99,9 +110,13 @@ class Editor:
             field = spin(lo,hi,self.ed.get(key,default))
             field.connect('value-changed',lambda b,k=key:self.set_field(k,b.get_value_as_int()))
             row(title,field)
+        if 'windows' not in win.features:
+            self.ed['blur'] = False
+            self.ed['shortcuts'] = {}
         blur = Gtk.Switch(active=self.ed.get('blur',False))
         blur.connect('notify::active',lambda b,*_:self.set_field('blur',b.get_active()))
         row('Blur behind translucent bar',blur)
+        blur.get_parent().set_visible('windows' in win.features)
 
         page = tab('Widgets')
         page.append(Gtk.Label(label='Add widgets in Edit layout. Weather sends your city to wttr.in. GitHub shows public commits today (UTC).',wrap=True,xalign=0))
@@ -130,7 +145,7 @@ class Editor:
         page.append(pack_status)
 
         page = tab('Arch-Btw shortcuts')
-        page.set_sensitive((root/arch.LUA).is_file())
+        page.get_parent().set_visible('windows' in win.features)
         page.append(Gtk.Label(label='Leave blank for the original binding. Check other Hyprland bindings for conflicts.',wrap=True,xalign=0))
         bindings = self.ed.setdefault('shortcuts',{})
         for title,default in arch.SHORTCUTS.items():
@@ -403,12 +418,14 @@ class Editor:
             toggle = Gtk.Switch(valign=Gtk.Align.CENTER)
             path = arch.SWAY if key=='notifications' else arch.L1
             toggle.set_active(path in managed and prefs.get(key,False))
-            if path == arch.L1 and not (root/path).is_file():
+            if ('notifications' if path == arch.SWAY else 'panels') not in win.features:
+                toggle.set_active(False)
                 toggle.set_sensitive(False)
                 toggle.set_tooltip_text('Requires the Arch-Btw L1p0-Menus stylesheet')
             self.switches[key] = toggle
             toggle.connect('notify::active',lambda b,_,k=key:self.focus(k) if b.get_active() else win.picture.queue_draw())
             self.color_row(row,key,title,toggle)
+            toggle.get_parent().set_visible(key in win.panel_keys)
         page.append(Gtk.Label(label='Palette resets all three colors for a panel.',xalign=0))
         self.loading = False
         self.refresh()
@@ -432,7 +449,7 @@ class Editor:
         row(title,*extra,reset,*fields)
 
     def focus(self,key='bar'):
-        if self.loading:
+        if self.loading or (key != "bar" and key not in self.win.panel_keys):
             return
         if key=='bar':
             if self.win.live.get_active():
@@ -441,7 +458,7 @@ class Editor:
             self.win.view.set_selected(0)
         else:
             self.switches[key].set_active(True)
-            self.win.view.set_selected(2+parts.PANELS.index(key))
+            self.win.view.set_selected(2+self.win.panel_keys.index(key))
         self.win.picture.queue_draw()
         self.strip.queue_draw()
 

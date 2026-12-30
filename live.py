@@ -215,7 +215,8 @@ class Stream:
 
     def poll(self):
         view = self.win.view.get_selected()
-        if view != 1 and (self.win.live.get_active() or view in (2,3) or self.win.bar.get_active()):
+        if view != 1 and (('panels' in self.win.features and view in (2,3)) or
+                          ('bar' in self.win.features and self.win.bar.get_active())):
             if time.monotonic()-self.last > 4:
                 self.last = time.monotonic()
                 self.fetch('data',devices)

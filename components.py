@@ -1,5 +1,6 @@
 """Arch-Btw module layout and popup styles."""
 import json
+import shlex
 from pathlib import Path
 import widgets
 import re
@@ -58,6 +59,8 @@ def migrate(saved,initial):
     positions = {s:list(saved[s]) for s in SIDES}
     merge_audio(positions)
     known = sum(positions.values(),[])
+    if 'custom/battery-hub' in initial['right'] and 'custom/battery-hub' not in known:
+        positions['right'].append('custom/battery-hub')
     positions['hidden'].extend(k for k in initial['hidden'] if k not in known)
     return positions
 
@@ -82,6 +85,25 @@ PLAYBACK_MODES = {
 }
 TRANSPORT = {'previous':('','Previous track'), 'play-pause':('','Play / Pause'), 'play':('','Play'),
              'pause':('','Pause'), 'next':('','Next track')}
+
+
+PLAYBACK_STATUS = 'status=$(playerctl -p playerctld status 2>/dev/null)\n'
+
+
+def transport_module(action):
+    def label(key):
+        glyph, title = TRANSPORT[key]
+        return shlex.quote(json.dumps(dict(text=glyph, tooltip=title), ensure_ascii=False))
+
+    playing = label('pause' if action == 'play-pause' else action)
+    paused = label('play' if action == 'play-pause' else action)
+    command = PLAYBACK_STATUS + f"""case "$status" in
+    Playing) echo {playing} ;;
+    Paused) echo {paused} ;;
+    *) echo '{{"text":""}}' ;;
+esac"""
+    return {'exec':command, 'interval':1, 'return-type':'json', 'format':'{}',
+            'hide-empty-text':True, 'on-click':'playerctl '+action, 'exec-on-event':True}
 
 
 def audio_actions(ed):
@@ -153,7 +175,7 @@ def audio_items(ed):
     return [item for part in audio_order(ed) for item in items.get(part,[])]
 
 
-def config(src, ed):
+def config(src, ed, runtime=None):
     obj = json.loads(src)
     initial = layout(obj)
     positions = migrate(ed['layout'],initial)
@@ -162,7 +184,7 @@ def config(src, ed):
         raise ValueError('Waybar modules changed. Reset the component layout first.')
     for key in active:
         if key in widgets.MODULES:
-            obj[key] = widgets.settings(key,ed)
+            obj[key] = widgets.settings(key,ed,runtime)
         elif key in EXTRAS and key not in obj:
             obj[key] = EXTRAS[key][1].copy()
     if positions != initial or any(k in obj['modules-'+side] for side in SIDES[:3]
@@ -177,6 +199,8 @@ def config(src, ed):
         plugin = Path(__file__).resolve().with_name('tint-audio-v4.so')
         if ('cffi/tint-title' in children or ed.get('show_progress')) and not plugin.is_file():
             raise ValueError('Run ./build-seek.sh in Tint to build the audio widgets.')
+        if runtime:
+            plugin = runtime/plugin.name
         if 'cffi/tint-title' in children:
             media = obj['custom/media']
             obj['cffi/tint-title'] = {'module_path':str(plugin),'title-width':title_width(ed),
@@ -191,27 +215,16 @@ def config(src, ed):
             if ed.get('show_'+part):
                 fmt = '{{duration('+field+')}}'
                 obj['custom/audio-'+part] = {
-                    'exec':"playerctl -p playerctld metadata -f '"+fmt+"' 2>/dev/null || echo",
+                    'exec':PLAYBACK_STATUS + (
+                        'case "$status" in Playing|Paused) '
+                        f"playerctl -p playerctld metadata -f '{fmt}' 2>/dev/null || echo ;; "
+                        "*) echo ;; esac"),
                     'interval':1, 'format':'{}', 'hide-empty-text':True,
                     'tooltip-format':AUDIO_PARTS[part],
                 }
         for action in audio_actions(ed):
             key = 'custom/audio-'+action
-            glyph,title = TRANSPORT[action]
-            obj[key] = {'format':glyph,'tooltip-format':title,
-                        'on-click':'playerctl '+action}
-            if action == 'play-pause':
-                # Unqualified --follow can select a different MPRIS player
-                # than the track title. Recheck after clicks and player changes.
-                obj[key] = {
-                    'exec': """if [ "$(playerctl -p playerctld status 2>/dev/null || playerctl status 2>/dev/null)" = Playing ]; then
-    echo '{"text":"","tooltip":"Pause"}'
-else
-    echo '{"text":"","tooltip":"Play"}'
-fi""",
-                    'interval':1,'return-type':'json','format':'{}',
-                    'on-click':'playerctl play-pause','exec-on-event':True,
-                }
+            obj[key] = transport_module(action)
         if len(children)>1:
             module = 'group/audio'
             obj[module] = {'orientation':'horizontal','modules':children}
@@ -382,7 +395,7 @@ def sample(key,ed,data=None):
         text = datetime.now().strftime(ed['clocks'].get(key,CLOCKS[key][0]))
     else:
         text = {'network#speed':'↓ 2 MB/s ↑ 80 KB/s',
-                'custom/weather':'21°C','custom/github':'@'+(ed.get('github') or 'user')+' · 3','image#widget':'▣','cpu':'12%','memory':'40%','disk':'52%','battery':'86%','custom/language':'EN',
+                'custom/weather':'21°C','custom/github':'@'+(ed.get('github') or 'user')+' · 3','image#widget':'▣','cpu':'12%','memory':'40%','disk':'52%','battery':'86%','custom/battery-hub':'󰂯 72%','custom/language':'EN',
                 'group/volume':'65%','hyprland/workspaces':'1 2 3'}.get(key,'')
     if key=='cava':
         samples = audio_samples()

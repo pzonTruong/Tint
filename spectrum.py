@@ -1,4 +1,5 @@
 """Continuous Waybar spectrum from the default output monitor, never a mic."""
+import json
 import math
 import os
 import select
@@ -60,6 +61,10 @@ class Meter:
         return ''.join(BLOCKS[round(7*x)] for x in self.levels)
 
 
+def emit(frame):
+    print(json.dumps({'text': '' if frame == IDLE else frame}), flush=True)
+
+
 def run(sensitivity):
     meter = Meter(sensitivity)
     cmd = ['parec','--device=@DEFAULT_MONITOR@','--raw','--format=s16le',
@@ -67,19 +72,20 @@ def run(sensitivity):
     previous = IDLE
     heartbeat = time.monotonic()+1
     pending = bytearray()
-    print(IDLE,flush=True)
+    emit(IDLE)
     with subprocess.Popen(cmd,stdout=subprocess.PIPE,bufsize=0) as stream:
         try:
             while True:
                 ready,_,_ = select.select([stream.stdout],[],[],0.1)
                 if not ready:
                     # A suspended sink may stop sending samples entirely.
+                    pending.clear()
                     meter = Meter(sensitivity)
                     text = IDLE
                 else:
                     chunk = os.read(stream.stdout.fileno(),FRAME.size-len(pending))
                     if not chunk:
-                        print(IDLE,flush=True)
+                        emit(IDLE)
                         return
                     pending.extend(chunk)
                     if len(pending)<FRAME.size:
@@ -89,7 +95,7 @@ def run(sensitivity):
                 # Detect a closed Waybar pipe even when the sink is idle.
                 if text != previous or time.monotonic() >= heartbeat:
                     heartbeat = time.monotonic()+1
-                    print(text,flush=True)
+                    emit(text)
                     previous = text
         finally:
             stream.terminate()

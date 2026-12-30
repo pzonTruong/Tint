@@ -1,10 +1,13 @@
 """Reversible edits for the Arch-Btw configuration layout."""
 import json
+from pathlib import Path
+import hashlib
+import shlex
 import components as parts
 import os
 import re
 import subprocess
-import tempfile
+from tint_storage import replace
 
 STYLE = 'waybar-custom/style.css'
 BAR = 'waybar-custom/config.jsonc'
@@ -68,7 +71,7 @@ def shortcuts(src,values):
     return src
 
 
-def edit(name, src, options):
+def edit(name, src, options, runtime=None):
     c = colors(*options['palette'])
     if name == ANCHORS:
         config = json.loads(src)
@@ -122,28 +125,30 @@ def edit(name, src, options):
                          ('62, 57, 75','hover'),('238, 230, 214','text')]:
             src = src.replace('rgba('+rgb+',', 'rgba('+', '.join(map(str,bytes.fromhex(c[key][1:])))+',')
     if ed and name == BAR:
-        return parts.config(src,ed)
+        return parts.config(src,ed,runtime)
     if ed and name == STYLE:
         return parts.styles(src,ed)
     return src
 
 
-def replace(path, data):
-    if data is None:
-        path.unlink(missing_ok=True)
-        return
-    path.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
-        f.write(data.encode())
-        os.fchmod(f.fileno(), path.stat().st_mode & 0o777 if path.exists() else 0o600)
-    os.replace(f.name, path)
-
-
-def plan(root, options=None):
+def plan(root, options=None, features=None):
     state = root/'hypr/tint-arch.json'
     saved = json.loads(state.read_text()) if state.exists() else {}
     updates = {}
+    helpers = {}
+    runtime = None
+    if options and options.get('bar') and options.get('editor'):
+        # Keep applied widgets working when Tint is upgraded, moved or removed.
+        source = Path(parts.__file__).parent
+        for name in ('widgets.py','battery-hub.py','spectrum.py','tint-audio-v4.so'):
+            if (source/name).is_file():
+                helpers[name] = (source/name).read_bytes()
+        version = hashlib.sha256(b''.join(helpers.values())).hexdigest()[:16]
+        runtime = root/'waybar-custom'/'tint-runtime'/version
     for name in FILES:
+        feature = {STYLE:'bar', BAR:'bar', LUA:'windows', L1:'panels', ANCHORS:'panels', SWAY:'notifications'}.get(name,'menus')
+        if features is not None and feature not in features:
+            continue
         enabled = options and options['bar' if name in (STYLE,BAR) else 'windows' if name == LUA else 'menus']
         if name == LUA and options:
             ed = options.get('editor',{})
@@ -163,7 +168,7 @@ def plan(root, options=None):
         original, previous = saved.get(name, [current,current])
         if previous != current:
             raise ValueError(f'{name} changed outside Tint. Back up your edits and check {state}.')
-        new = edit(name,original,options) if enabled else original
+        new = edit(name,original,options,runtime) if enabled else original
         if enabled:
             saved[name] = [original,new]
         else:
@@ -172,6 +177,23 @@ def plan(root, options=None):
             updates[path] = (current,new)
 
     def commit():
+        if runtime and BAR in saved:
+            config = json.loads(saved[BAR][1])
+            for name,data in helpers.items():
+                target = runtime/name
+                key = 'module_path' if name.endswith('.so') else 'exec'
+                token = str(target) if key == 'module_path' else shlex.quote(str(target))
+                if not any(isinstance(item,dict) and token in str(item.get(key,'')) for item in config.values()):
+                    continue
+                if runtime.parent.is_symlink() or runtime.is_symlink() or target.is_symlink():
+                    raise ValueError('Unexpected link in Waybar widget directory')
+                runtime.mkdir(parents=True,exist_ok=True)
+                if target.exists():
+                    if target.read_bytes() != data:
+                        raise ValueError(f'Widget helper changed outside Tint: {target}')
+                else:
+                    with target.open('xb') as out:
+                        out.write(data)
         done = []
         try:
             for path,(old,new) in updates.items():
@@ -194,3 +216,46 @@ def plan(root, options=None):
 
 def reload_bar():
     return subprocess.run(['pkill','-USR2','-u',str(os.getuid()),'-x','waybar']).returncode == 0
+
+
+def detect(root):
+    """Recognize installed files, never a checkout or a running process."""
+    def contains(name, *markers):
+        path = root/name
+        try:
+            if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
+                return False
+            data = path.read_text()
+            if name == BAR:
+                try:
+                    parts.layout(json.loads(data))
+                except (KeyError, TypeError, AttributeError):
+                    return False
+            return all(marker in data for marker in markers)
+        except (OSError, ValueError):
+            return False
+
+    manifest = root/'arch-btw/manifest.json'
+    lua = contains(LUA, '/waybar-custom/launch.sh', 'hl.bind')
+    bar = contains(BAR, '"modules-left"', '"position"', '"height"') and contains(
+        STYLE, 'window#waybar', '@define-color lavender')
+    menus = (contains(ROFI, 'textbox-keys') and contains(ALT, 'super-r.rasi')
+             and contains(POPUP, '.waybar-popup'))
+    if manifest.exists() or manifest.is_symlink():
+        try:
+            if not contains('arch-btw/manifest.json'):
+                return frozenset()
+            info = json.loads(manifest.read_text())
+            if not isinstance(info, dict) or info.get('id') != 'arch-btw' or info.get('schema') != 1:
+                return frozenset()
+        except (ValueError, OSError):
+            return frozenset()
+    elif not (lua and (menus or (bar and contains(STYLE, '#custom-clock-status')))):
+        return frozenset()
+
+    if not (bar or lua or menus):
+        return frozenset()
+    features = dict(bar=bar, windows=lua, menus=menus,
+                    panels=contains(L1, 'L1p0-Menus'),
+                    notifications=not (root/SWAY).exists() or contains(SWAY, 'notification'))
+    return frozenset(key for key, available in features.items() if available)

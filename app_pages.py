@@ -162,13 +162,17 @@ class AppPages:
 
     def settings(self,group,page):
         self.switch(group,'preview','Show preview at startup','Open Tint with the desktop preview visible.',True)
-        self.switch(group,'expand','Expand Arch-Btw at startup','Show taskbar, window and panel controls.',True)
+        if 'bar' in self.win.features:
+            self.switch(group,'expand','Start on Taskbar','Open the layout and Waybar controls at launch.',True)
+        elif not self.win.features:
+            row(group,'Arch-Btw','Install the optional desktop configuration and restart Tint to edit its taskbar and panels.',Gtk.LinkButton.new_with_label(ARCH,'Learn more'))
         self.switch(group,'motion','Page transitions','Fade between editor tabs and app pages.',True)
         page.append(label('App preferences save automatically. Desktop changes still require Apply.','dim-label'))
 
     def apply_preferences(self):
         self.win.preview_toggle.set_active(self.prefs.get('preview',True))
-        self.win.arch_group.set_expanded(self.prefs.get('expand',True))
+        if 'bar' in self.win.features and self.prefs.get('expand',True):
+            self.win.stack.set_visible_child_name('taskbar')
         self.motion()
 
     def motion(self):

@@ -13,23 +13,34 @@ Tint is a GTK 4 editor for Hyprland on Arch Linux. Pick a wallpaper, match your 
 
 ## Install on Arch Linux
 
-Download the [x86_64 package](https://github.com/pzonTruong/Tint/releases/download/v0.6.1/tint-gtk-0.6.1-6-x86_64.pkg.tar.zst) and [SHA256SUMS](https://github.com/pzonTruong/Tint/releases/download/v0.6.1/SHA256SUMS) into the same folder. Run these commands there. The checksum detects download errors. Only install unsigned packages from a source you trust.
+Build the adaptive interface from this checkout. Arch-Btw is optional. Older release packages may still show all controls.
 
 ```sh
-sha256sum -c SHA256SUMS
-sudo pacman -U ./tint-gtk-0.6.1-6-x86_64.pkg.tar.zst
+sudo pacman -S --needed base-devel
+makepkg -si
 tint-gtk
 ```
 
-If you have the source, [build the package](#build-and-test) first. A local Arch-Btw launcher can take precedence over the package in your app menu. Run `tint-gtk` to use the system version.
+### Which controls will I see?
+
+**Standalone** previews your accent, font and light or dark scheme in a sample Files window. Select a swatch or scheme to turn off automatic matching. Tint includes wallpaper, GTK appearance, fonts, icons, live preview and Sunrise login customization. Settings links to the optional Arch-Btw project. Tint keeps standalone appearance choices in `tint/appearance.json` under your configuration directory.
+
+**Arch-Btw** opens on **Taskbar** by default. Use the navigation bar or the section picker in narrow windows. Disable **Start on Taskbar** in Settings to start on Appearance. This mode adds the desktop editor, panel previews and **Apply Arch-Btw only**. Tint checks `arch-btw/manifest.json` and the installed files at startup. Older setups are recognized by matching Hyprland and Waybar or menu configuration signatures. A manifest alone cannot enable the editor. Missing groups stay unavailable. Restart Tint after changing your installation.
+
+### Migrating from the old installer
+
+Launch the package with `tint-gtk`. Move the old `~/.local/share/applications/tint.desktop` aside if its Exec line points to `~/.local/lib/tint/tint.py`. Substitute your XDG data directory if customized. Tint reuses existing settings and backups under `hypr/`.
+
+If you customized Waybar, reapply your layout from the package before retiring a checkout or local installation. Verify the widgets work and check for old paths in `waybar-custom/config.jsonc`. Applied widgets keep versioned helper files in `waybar-custom/tint-runtime/` so they survive Tint removal. Keep the versions referenced by your active configuration and backups.
 
 ## Widgets and shortcuts
 
-Open **Desktop → Arch-Btw**. Set the fields under **Widgets**, then open **Components → Edit layout → + Add**. Choose a section, add your widgets and select **Done → Apply Arch-Btw only**. The preview uses sample readings.
+Set the fields under **Widgets**, then open **Taskbar → Components → Edit layout → + Add**. Choose a section, add your widgets and select **Done → Apply Arch-Btw only**. The preview uses sample readings.
 
 | Component | What appears on the bar |
 | --- | --- |
-| Audio visualizer | Select the component and open **Audio** to show or hide the playing track and tune sensitivity (default 1%). Existing Media slots migrate to this component. Uses the default output monitor through `parec` from `libpulse`. Automatic gain and smoothing run locally without saving samples. |
+| Battery hub | Hover or click to see all accessory batteries reported by UPower. The hub hides when none are available. Add it in Edit layout on older installations. |
+| Audio visualizer | Select the component and open **Audio** to show or hide the playing track and tune sensitivity (default 1%). Existing Media slots migrate to this component. Uses the default output monitor through `parec` from `libpulse`. The bars hide during silence and return when audio resumes. Automatic gain and smoothing run locally without saving samples. |
 | Picture or GIF | A local PNG, JPEG or animated GIF. Select the component to resize it. GIFs require FFmpeg and loop up to 30 seconds at 10 fps from the Tint cache. |
 | Network speed | A fixed 26-character display of download and upload rates, updated every second. |
 | GitHub commits | Enter a username. See today’s public commits by author and hover for the last seven days, both in UTC. GitHub’s commit search indexes default branches and may lag behind pushes. |
@@ -37,7 +48,7 @@ Open **Desktop → Arch-Btw**. Set the fields under **Widgets**, then open **Com
 
 Only active online widgets send requests. Every 15 minutes, GitHub receives the username and wttr.in receives the city. An unavailable reading appears as a dash.
 
-For playback controls, select **Audio visualizer → Audio** in the layout editor. Choose **Play / Pause**, **Play only**, **Pause only**, **Separate buttons** or **Off**. Toggle **Previous track** and **Next track** independently. The combined button shows Pause during playback and Play when paused or stopped. Buttons stay available when the title is hidden or playback is paused. They use the same active player as the title through Arch-Btw’s `playerctld` daemon.
+For playback controls, select **Audio visualizer → Audio** in the layout editor. Choose **Play / Pause**, **Play only**, **Pause only**, **Separate buttons** or **Off**. Toggle **Previous track** and **Next track** independently. The combined button shows Pause during playback and Play when paused. Controls, times, title and progress stay available while paused and disappear when playback stops or the player closes. They use the same active player as the title through Arch-Btw’s `playerctld` daemon.
 
 In **Audio → Text**, choose a fixed track title width (64–400 px, default 200). Long titles scroll while playing. Adjust **Scroll speed** (5–150 px/s) and **Delay at each end** (0–10 seconds). The defaults are 30 px/s and 1.25 seconds. Hover to pause the title and see the full title and artist. Move away to resume from the same position. Set the font size and color of the title, elapsed time and total duration independently. **Reset** returns one label to the taskbar font size and palette.
 
@@ -47,7 +58,7 @@ Enable **Show progress bar** to seek. Set the width (64–320 px), height (2–1
 
 Under **Audio → Order**, move rows with the arrows. The first row appears leftmost. The visualizer, track title, elapsed time, seek bar, total duration, Previous, Play/Pause and Next each have a position. Hidden parts keep their position for when you enable them again.
 
-In **Taskbar style**, lower bar opacity to see the wallpaper and enable blur if Hyprland blur is active. Set app icon size, opacity, border width and corner radius independently. In **Arch-Btw shortcuts**, enter combinations like `SUPER + SHIFT + K`. Clear a field to restore its original binding. Check other Hyprland bindings for conflicts.
+In **Taskbar style**, lower bar opacity to see the wallpaper and enable blur if Hyprland blur is active. Set app icon size, opacity, border width and corner radius independently. In **Shortcuts**, enter combinations like `SUPER + SHIFT + K`. Clear a field to restore its original binding. Check other Hyprland bindings for conflicts.
 
 ### Component icons
 
@@ -75,7 +86,7 @@ Source and local launcher installations only download packages to `$XDG_CACHE_HO
 
 ## Set up Arch-Btw
 
-Already running [Arch-Btw](https://github.com/pzonTruong/arch-btw)? Open **Desktop → Arch-Btw → Check Arch-Btw dependencies**. Tint detects the installed files under `$XDG_CONFIG_HOME`, which defaults to `~/.config`. You can keep your existing desktop installation.
+Already running [Arch-Btw](https://github.com/pzonTruong/arch-btw)? Open **Appearance → Check Arch-Btw dependencies**. Tint detects the installed files under `$XDG_CONFIG_HOME`, which defaults to `~/.config`. You can keep your existing desktop installation.
 
 For a new setup, follow the [Arch-Btw installation guide](https://github.com/pzonTruong/arch-btw#install-on-arch-linux). The installer replaces desktop configuration files and backs them up. Review its dry run first. Tint's wallpaper and GTK preferences also work independently of the Arch-Btw layout.
 
@@ -90,7 +101,7 @@ For a new setup, follow the [Arch-Btw installation guide](https://github.com/pzo
 
 ## Arrange your taskbar
 
-Open **Desktop → Arch-Btw → Components → Edit layout**. The preview above the columns shows the proposed order. Read each column from top to bottom to see how its items appear from left to right on the bar.
+Open **Taskbar → Components → Edit layout**. The preview above the columns shows the proposed order. Read each column from top to bottom to see how its items appear from left to right on the bar.
 
 1. **Add** a component from the searchable menu in any column. Options include the system tray, brightness, temperature, Bluetooth, network and power profile. Some require compatible hardware or services.
 2. **Move** a row to the highlighted insertion line. Hold near the top or bottom to scroll a long column. You can also select a row and use the position menu and arrow buttons.
@@ -98,13 +109,13 @@ Open **Desktop → Arch-Btw → Components → Edit layout**. The preview above 
 4. **Remove** an item with **×**. Its settings stay available when you add it back. **Undo** reverses recent moves, additions and removals. **Reset layout** returns to the original arrangement.
 5. Select **Done** to return to the desktop preview. Choose **Apply Arch-Btw only** to save the layout without changing your wallpaper, GTK preferences or login screen.
 
-Tint expects the stock Arch-Btw configuration structure. Keep `waybar-custom/config.jsonc` in valid JSON syntax without comments or trailing commas.
+The taskbar editor expects the stock Arch-Btw configuration structure. Keep `waybar-custom/config.jsonc` in valid JSON syntax without comments or trailing commas.
 
 ## Preview and apply
 
-- **Desktop** lets you choose a wallpaper and match its colors automatically. Turn off **Match wallpaper** to select the appearance and accent yourself. GTK uses the nearest supported accent. Applications with their own styles may ignore these preferences.
+- **Appearance** lets you choose a wallpaper and match its colors automatically. Turn off **Match wallpaper** to select the appearance and accent yourself. GTK uses the nearest supported accent. Applications with their own styles may ignore these preferences.
 - Use the eye button to hide or show the preview when you need more space. Hiding it stops live capture.
-- **Live desktop** captures the monitor running Tint through grim. Frames remain in memory and can include private content. Tint masks its own window to prevent a recursive mirror. Hide Tint, turn capture off or switch to **Login Screen** to stop.
+- **Live desktop** captures the monitor running Tint through grim. Frames remain in memory and can include private content. Tint masks its own window to prevent a recursive mirror. Hide Tint, turn capture off or switch to **Login** to stop.
 - **Show edits** combines visible window regions with the draft wallpaper and a rendered bar. Turn it off to see the running Waybar. Tint cannot reveal windows behind the editor.
 - **Open panel** opens the installed Wi-Fi, battery or notification panel with its current style. The design previews use local network and battery readings. The notification preview uses sample content.
 - **Apply desktop** updates enabled groups. It changes the login screen only when you enable the separate login option. Turning off a previously applied Arch-Btw group and applying again restores that group.
@@ -129,17 +140,17 @@ Use **Restore desktop** and **Restore login** separately before reinstalling you
 
 ## Build and test
 
-From a checkout of Tint 0.6.1, run these commands as your regular user. The build runs the package checks and creates the archive used in [Install](#install-on-arch-linux).
+From a checkout of Tint 0.6.1, run these commands as your regular user. The build runs the package checks and creates a local package archive.
 
 ```sh
 sudo pacman -S --needed base-devel
 makepkg -s
 ```
 
-For a source launch, build the GTK 3 Waybar widget with `./build-seek.sh` first. Run the app directly with `python3 tint.py`. For the full GTK suite in a graphical session, point `ARCH_CONFIG` at the Arch-Btw config directory.
+For audio controls, build the GTK 3 Waybar widget with `./build-seek.sh` first. Run the app directly with `python3 tint.py`. For the full GTK suite in a graphical session, point `ARCH_CONFIG` at the Arch-Btw config directory.
 
 ```sh
-ARCH_CONFIG=../arch-btw/config python3 -m unittest
+ARCH_CONFIG=../Arch-Btw/config python3 -m unittest
 ```
 
 Tests use temporary configuration files and in-memory GTK settings. The bundled [sunrise wallpaper](https://github.com/pzonTruong/arch-btw/blob/main/assets/sunrise.png) comes from Arch-Btw.

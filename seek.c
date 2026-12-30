@@ -173,8 +173,14 @@ static void received(GObject *bus, GAsyncResult *res, gpointer data) {
         return;
     }
     g_autoptr(GVariant) props = reply ? g_variant_get_child_value(reply, 0) : NULL;
+    const char *status = "";
+    if (props) g_variant_lookup(props, "PlaybackStatus", "&s", &status);
+    if (!g_str_equal(status, "Playing") && !g_str_equal(status, "Paused"))
+        g_clear_pointer(&props, g_variant_unref);
     if (s->title_mode) {
         update_title(s, props);
+        if (!s->title || !*s->title) g_clear_handle_id(&s->animation, g_source_remove);
+        gtk_widget_set_visible(s->bar, s->title && *s->title);
         return;
     }
     g_autofree char *old_track = g_steal_pointer(&s->track);
@@ -195,6 +201,7 @@ static void received(GObject *bus, GAsyncResult *res, gpointer data) {
             s->length = 0;
         }
     }
+    gtk_widget_set_visible(s->bar, s->length > 0);
     // Some players reuse the same object path for every track.
     if (!s->seekable || g_strcmp0(s->track, old_track) ||
         g_strcmp0(s->title, old_title) || s->length != old_length)
@@ -299,7 +306,7 @@ void *wbcffi_init(const Init *info, const void *entries, size_t count) {
         g_signal_connect(s->bar, "button-press-event", G_CALLBACK(clicked), s);
     }
     gtk_container_add(info->root(info->module), s->bar);
-    gtk_widget_show(s->bar);
+    gtk_widget_set_no_show_all(s->bar, TRUE);
     s->timer = g_timeout_add(500, refresh, s);
     refresh(s);
     return s;

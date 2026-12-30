@@ -7,7 +7,7 @@ from unittest.mock import patch
 import tint
 import login
 import cairo
-import arch
+from integrations import arch_btw as arch
 import preview
 
 
@@ -29,11 +29,24 @@ class Tests(unittest.TestCase):
             old = 'wallpaper {\n    path = /old.png\n}\n'
             conf.write_text(old)
             with patch.object(tint, 'CONF', conf), patch.object(tint, 'BACKUP', root/'backup'):
+                stale = root/"hypr/tint-arch.json"
+                stale.write_text("unavailable integration")
+                old_controls = root/"hypr/tint-controls.json"
+                old_controls.write_text("unavailable controls")
                 win = tint.Tint(app)
+                self.assertIsNone(win.editor)
+                win.mode_buttons[1].emit("clicked")
+                self.assertFalse(win.auto.get_active())
+                self.assertEqual(win.mode.get_selected(),1)
+                win.swatches["9141ac"].emit("clicked")
+                self.assertEqual(win.hex_label.get_text(),"#9141AC")
+                win.auto.set_active(True)
+                self.assertFalse(win.apply_arch.get_visible())
+                self.assertEqual(win.view.get_model().get_n_items(),2)
                 with patch.object(tint,"bar_sources",return_value=()), patch.object(arch,"plan") as plan:
                     win.run(False,True)
                     plan.assert_not_called()
-                    self.assertIn("Restart Tint",win.status.get_text())
+                    self.assertIn("unavailable",win.status.get_text())
                 win.auto.set_active(False)
                 self.assertTrue(win.color.get_sensitive())
                 win.auto.set_active(True)
@@ -83,6 +96,8 @@ class Tests(unittest.TestCase):
                 login.update(root, 'restore', b'')
                 self.assertEqual(main.read_text(), original)
                 win.run(True)
+                self.assertEqual(stale.read_text(),"unavailable integration")
+                self.assertEqual(old_controls.read_text(),"unavailable controls")
                 self.assertEqual(conf.read_text(), old)
                 win.destroy()
 
@@ -147,6 +162,33 @@ class Tests(unittest.TestCase):
         self.assertEqual(tint.palette(pix)[0], 1)
         pix.fill(0xffffffff)
         self.assertEqual(tint.palette(pix)[0], 0)
+
+
+
+class PartialDesktop(unittest.TestCase):
+    def test_partial_and_removed(self):
+        app = tint.Gtk.Application(application_id="io.github.pzonTruong.Tint.Partial", flags=tint.Gio.ApplicationFlags.NON_UNIQUE)
+        app.register(None)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'hypr').mkdir()
+            (root/'arch-btw').mkdir()
+            (root/'arch-btw/manifest.json').write_text('{"id":"arch-btw","schema":1}')
+            lua = root/arch.LUA
+            lua.write_text('/waybar-custom/launch.sh hl.bind')
+            with patch.object(tint,'CONF',root/'hypr/hyprpaper.conf'):
+                win = tint.Tint(app)
+                self.addCleanup(win.destroy)
+                self.assertFalse(win.bar.get_sensitive())
+                self.assertTrue(win.windows.get_sensitive())
+                self.assertEqual(win.panel_keys,['notifications'])
+                win.view.set_selected(2)
+                surface = cairo.ImageSurface(cairo.FORMAT_ARGB32,800,450)
+                preview.draw(None,cairo.Context(surface),800,450,win)
+                lua.unlink()
+                win.run(False,True)
+                self.assertIn('Restart Tint',win.status.get_text())
+                self.assertFalse((root/'hypr/tint-controls.json').exists())
 
 
 if __name__ == '__main__':

@@ -10,7 +10,7 @@ os.environ['GSETTINGS_BACKEND']='memory'
 import cairo
 import tint
 import preview
-import arch
+from integrations import arch_btw as arch
 import components
 from gi.repository import Gtk, Gio, Gdk, GLib
 
@@ -124,6 +124,12 @@ class Integration(unittest.TestCase):
                          for key in arch.FILES if (root/key).exists()}
             with patch.object(tint,'CONF',root/'hypr/hyprpaper.conf'),patch.object(arch,'reload_bar',return_value=True),patch.object(tint.Tint,'panel_status',return_value=''):
                 win = tint.Tint(app)
+                self.assertEqual(win.stack.get_visible_child_name(),"taskbar")
+                win.stack.set_visible_child_name("panels")
+                self.assertEqual(win.view.get_selected(),2)
+                win.compact_nav.set_selected(2)
+                self.assertEqual(win.stack.get_visible_child_name(),"widgets")
+                win.stack.set_visible_child_name("taskbar")
                 ed = win.editor
                 ed.open_button.emit('clicked')
                 self.assertEqual(win.pages.get_visible_child_name(),'layout')
@@ -218,6 +224,9 @@ class Integration(unittest.TestCase):
                 win.run(False,True)
                 self.assertEqual(win.status.get_text(),'Arch-Btw applied.')
                 config = json.loads((root/arch.BAR).read_text())
+                runtime = root/"waybar-custom/tint-runtime"
+                self.assertTrue(list(runtime.glob("*/spectrum.py")))
+                self.assertIn(str(runtime),config["custom/spectrum"]["exec"])
                 self.assertIn('tray',config['modules-center'])
                 self.assertEqual(config['tray']['icon-size'],23)
                 self.assertIn('battery',config['modules-left'])

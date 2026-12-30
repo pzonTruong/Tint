@@ -16,6 +16,7 @@ PACK = {'cpu':'','disk':'','memory':'','custom/connectivity':'',
         'battery':'','bluetooth':'','temperature':'','backlight':''}
 MODULES = {
     'cava': ('Audio visualizer', {}),
+    'custom/battery-hub': ('Battery hub', {}),
     'network#speed': ('Network speed', {'min-length':26,'max-length':26,'align':0.5,'interval':1,'format':'↓ {bandwidthDownBytes} ↑ {bandwidthUpBytes}',
                                         'format-disconnected':'Offline'}),
     'image#widget': ('Picture or GIF', {}),
@@ -61,11 +62,17 @@ def picture(value,size):
             'exec':f'echo {shlex.quote(str(folder))}/$(( $(date +%s%1N) % {count} + 1 )).png'}
 
 
-def settings(key,ed):
+def settings(key,ed,runtime=None):
+    runtime = runtime or Path(__file__).resolve().parent
+    if key == 'custom/battery-hub':
+        command = shlex.join(['python3',str(runtime/'battery-hub.py')])
+        return {'exec':command,'interval':10,'return-type':'json','hide-empty-text':True,
+                'on-click':command+' --show'}
     if key == 'cava':
-        script = Path(__file__).resolve().with_name('spectrum.py')
+        script = runtime/'spectrum.py'
         command = shlex.join(['python3',str(script),str(int(ed.get('sensitivity',1)))])
-        return {'exec':command,'restart-interval':3,'format':'{}','tooltip':False}
+        return {'exec':command,'restart-interval':3,'format':'{}','tooltip':False,
+                'return-type':'json','hide-empty-text':True}
     if key == 'image#widget':
         return picture(ed.get('picture',''),int(ed.get('sizes',{}).get(key,24)))
     if key not in ('custom/github','custom/weather'):
@@ -76,7 +83,7 @@ def settings(key,ed):
         raise ValueError('Enter a GitHub username.')
     if not value or not value.isprintable():
         raise ValueError('Enter a city for Weather.')
-    return {'exec':shlex.join(['python3',str(Path(__file__).resolve()),mode,value]),
+    return {'exec':shlex.join(['python3',str(runtime/'widgets.py'),mode,value]),
             'interval':900,'format':'{}','return-type':'json','escape':True}
 
 

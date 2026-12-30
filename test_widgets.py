@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import arch
+from integrations import arch_btw as arch
 import components
 import widgets
 import spectrum
@@ -130,6 +130,30 @@ class Widgets(unittest.TestCase):
         self.assertIn('#cpu { border-left: 1px solid',css)
         self.assertNotIn('#cpu { border-right:',css)
 
+    def test_battery_hub_layout(self):
+        obj = {'modules-left':[], 'modules-center':[], 'modules-right':[]}
+        layout = components.layout(obj)
+        hub = 'custom/battery-hub'
+        ed = dict(layout=layout,spacing=2,icons={},clocks={})
+        for old,new in [('hidden','right'),('right','left'),('left','hidden')]:
+            layout[old].remove(hub)
+            layout[new].append(hub)
+            result = json.loads(components.config(json.dumps(obj),ed,Path('/tmp/test runtime')))
+            self.assertIn(hub,components.layout(result)[new])
+            if new != 'hidden':
+                self.assertTrue(result[hub]['hide-empty-text'])
+                self.assertEqual(shlex.split(result[hub]['exec'])[1],'/tmp/test runtime/battery-hub.py')
+
+    def test_spectrum_visibility(self):
+        config = widgets.settings('cava', {})
+        self.assertEqual(config['return-type'], 'json')
+        self.assertTrue(config['hide-empty-text'])
+        with patch('builtins.print') as output:
+            for frame in (spectrum.IDLE, '▅'*12, spectrum.IDLE, '▆'*12):
+                spectrum.emit(frame)
+        self.assertEqual([json.loads(c.args[0])['text'] for c in output.call_args_list],
+                         ['', '▅'*12, '', '▆'*12])
+
     def test_spectrum(self):
         meter = spectrum.Meter(1)
         rng = random.Random(7)
@@ -187,9 +211,12 @@ class Widgets(unittest.TestCase):
         ed = dict(layout=components.layout(obj),spacing=2,clocks={},icons={},playback='Play / Pause')
         config = json.loads(components.config(json.dumps(obj),ed))
         cmd = config['custom/audio-play-pause']['exec']
-        for status,action in [('Playing','pause'),('Paused','play'),('Stopped','play'),('','play')]:
+        for status,action in [('Playing','pause'),('Paused','play'),('Stopped',None),('',None)]:
             stub = 'playerctl() { echo "$STATUS"; }\n'
             output = subprocess.check_output(['sh','-c',stub+cmd],env={'STATUS':status},text=True)
+            if action is None:
+                self.assertEqual(json.loads(output)['text'], '')
+                continue
             glyph,title = components.TRANSPORT[action]
             self.assertEqual(json.loads(output),dict(text=glyph,tooltip=title))
 
